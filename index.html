@@ -1625,20 +1625,36 @@ function resolvePendingClash(){
   const pBoost = boostActiveOf(boostP);
   const cBoost = boostActiveOf(boostC);
   // 瀕死のコマが関わる衝突は、通常の結果適用より先に決着を判定する。
-  // v20: 瀕死側はジャスト成否によらず、この接触で決着する（復活は廃止）。
-  // 両者とも瀕死なら、先に瀕死になった方（dyingSeqが小さい方）の負け
+  // v21: 原則として瀕死側はこの接触で決着するが、唯一の例外として
+  // 「瀕死側だけがジャスト成功し、相手が失敗」した場合は瀕死側が生存する
+  // （スピンは回復せず0のまま・瀕死も解けないので、決着は次の接触へ持ち越し）。
+  // 両者とも瀕死で片方だけジャストなら、失敗した側の負け。
+  // 両者とも瀕死で相殺／両者失敗なら、先に瀕死になった方（dyingSeqが小さい方）の負け
   if (P.dying || C.dying){
     if (P.dying && C.dying){
+      if (pOK !== cOK){
+        // 片方だけジャスト：失敗した側がとどめを刺される（演出は片側瀕死の決着と同じ）
+        if (pOK){
+          spawnJustBurst(C.x, C.z, pBoost);   // プレイヤーのジャスト＝青
+          return endBattle(true, 'finish');
+        }
+        spawnCpuJustBurst(P.x, P.z, cBoost);  // CPUのジャスト＝赤（ブースト中は特大）
+        return endBattle(false, 'finish');
+      }
       return endBattle(P.dyingSeq > C.dyingSeq, 'finish');
     }
-    if (P.dying){
+    if (P.dying && !(pOK && !cOK)){
       // CPUがとどめを刺した場合は赤（CPUがジャスト＋ブースト中なら特大）
       spawnCpuJustBurst(P.x, P.z, cBoost && cOK);
       return endBattle(false, 'finish');
     }
-    // プレイヤーがとどめを刺した場合は青（ジャスト成功時はブースト連動の演出）
-    if (pOK) spawnJustBurst(C.x, C.z, pBoost);
-    return endBattle(true, 'finish');
+    if (C.dying && !(cOK && !pOK)){
+      // プレイヤーがとどめを刺した場合は青（ジャスト成功時はブースト連動の演出）
+      if (pOK) spawnJustBurst(C.x, C.z, pBoost);
+      return endBattle(true, 'finish');
+    }
+    // ここまで来るのは「瀕死側だけジャスト成功・相手は失敗」の生存ケースのみ。
+    // 決着させず、このまま下の通常の結果適用（決着交換）に落とす
   }
   const pushLoser = (loser, winner) => {
     const dx = loser.x - winner.x, dz = loser.z - winner.z;
@@ -1720,6 +1736,10 @@ function resolvePendingClash(){
     C.spin -= pc.dmgToC;
     showClash('bad', '失敗…');
   }
+  // v21: 瀕死のまま生存したコマは、チップダメージを受けてもスピン0のまま
+  // （マイナスにはしない。瀕死フラグも解けないので、次の接触で改めて決着判定になる）
+  if (P.dying && P.spin < 0) P.spin = 0;
+  if (C.dying && C.spin < 0) C.spin = 0;
 }
 
 /* 物理の1ステップ（stepBattle からサブステップで複数回呼ばれる）。
