@@ -822,12 +822,18 @@ const LIP_R = 5.9;          // 縁のヘリの位置（中心からの距離）�
 /* --- 衝突タイミングの調整パラメータ --- */
 const TAP_WINDOW = 0.12;    // 衝突の前後この秒数以内のタップを成功とみなす
 const GAP_MAX = 8;          // タイミング円が最大サイズになるときの、ボディの縁同士の間隔
-const REVIVE_SPIN = 15;     // 瀕死のコマがジャスト成功で復活したときに回復するスピン
 /* --- 難易度ごとのCPUジャスト成功率（組み立て画面の選択で CPU_TAP_RATE を差し替える） --- */
 const DIFFICULTY_RATES = { easy: 0.25, normal: 0.5, hard: 0.9 };
 let CPU_TAP_RATE = DIFFICULTY_RATES.normal;  // CPUがタップ判定（ジャスト）に成功する確率
 const DEMO_JUST_RATE = 0.5;  // デモ対戦で両コマのジャスト成否を決める確率（難易度は適用しない）
 const CLASH_WIN_DMG = 1.6;  // タップの勝敗がついたとき、勝者が与えるダメージの倍率
+/* --- v20 ダメージモデル --- */
+const CLASH_DMG_SCALE = 1.5;   // 衝突の素ダメージ全体の倍率（下限0.3にも掛かる）
+const DRAW_DMG_RATE = 0.4;     // 相殺時に両者が受けるダメージ（両者失敗時の被ダメに対する割合）
+const JUST_DEF_RATE = 0.2;     // ジャストした側が受けるダメージの割合（完全には防げない）
+const BOOST_ATK_BONUS = 1.5;   // ブースト発動中の与ダメージ追加倍率（既存の BOOST_DMG 合成に上乗せ）
+const BOOST_DEF_RATE = 0.6;    // ブースト発動中の被ダメージ倍率（防御アップ）
+const TAKEN_FLOOR_RATE = 0.15; // ジャスト／相殺時の被ダメージの下限（素ダメに対する割合）
 const KB_PUSH = 2.4;        // タップで負けた側への追加ノックバックの強さ
 const DRAW_KB_TAN = 0.4;    // 相殺ノックバックに混ぜる時計回り接線成分の割合（対ノックバック量）
 const FAIL_KB_RATE = 0.15;  // 失敗回数1回ごとにノックバックが増える割合
@@ -854,8 +860,8 @@ const BOOST_PULL = 6.0;        // ブースト中の引き寄せ加速度（フ�
 const PLAYER_START_HOUR = 7, PLAYER_TARGET_HOUR = 11;  // プレイヤーの発射位置→目標位置（時）
 const CPU_START_HOUR = 1, CPU_TARGET_HOUR = 5;         // CPUの発射位置→目標位置（時）
 const START_R = 5.0;        // 発射位置の中心からの距離（ヘリの内側の斜面上）
-/* スピン自然減衰（/秒）。ステータスに依存しない一定値 */
-const SPIN_DECAY = 3.2;
+/* スピン自然減衰（/秒）。ステータスに依存しない一定値（v20: 3.2→2.0に抑制） */
+const SPIN_DECAY = 2.0;
 const BASE_FRICTION = 0.22;   // 速度の摩擦係数（/秒）。ブースト中はプレイヤーだけ 1/N に弱まる
 const battleScene = new THREE.Scene();
 battleScene.background = new THREE.Color(0xf7ead2);
@@ -1518,16 +1524,12 @@ function endBattle(win, reason){
   const titleEl = document.getElementById('result-title');
   const reasonEl = document.getElementById('result-reason');
   if (demoMode){
-    // デモ対戦では勝った側のCPU名で結果を表示する
+    // デモ対戦では勝った側のCPU名で結果を表示する（決着は常に接触による とどめ）
     titleEl.textContent = win ? 'CPU1 の勝ち！' : 'CPU2 の勝ち！';
-    reasonEl.textContent = reason === 'finish' ? 'とどめの一撃！' : '回転のこりで決着';
+    reasonEl.textContent = 'とどめの一撃！';
   } else {
-    const reasons = {
-      win:  { finish:'とどめの一撃！', time:'回転のこりで 勝ち！' },
-      lose: { finish:'とどめを 刺されてしまった', time:'回転のこりで 負け…' },
-    };
     titleEl.textContent = win ? '勝ち！' : '負け…';
-    reasonEl.textContent = reasons[win ? 'win' : 'lose'][reason];
+    reasonEl.textContent = win ? 'とどめの一撃！' : 'とどめを 刺されてしまった';
   }
   setTimeout(() => {
     if (screen === 'battle'){
@@ -1571,11 +1573,40 @@ function markDying(){
   }
 }
 
-/* 瀕死のコマがジャスト成功したときの復活：スピンを回復し、瀕死を解除する */
-function reviveFighter(f){
-  f.spin = REVIVE_SPIN;
-  f.dying = false;
-  f.dyingSeq = 0;
+/* 衝突1回で各コマが受けるスピンダメージを計算する（v20ダメージモデル）。
+   pc.dmgToP / pc.dmgToC は「両者失敗ならそのまま受ける」素ダメージ（攻撃側のこうげき倍率
+   と CLASH_DMG_SCALE を含む）。戻り値は { toP, toC }。
+   - 両者失敗：素ダメージそのまま（従来どおり、軽減も下限もなし）
+   - 相殺（両者ジャスト）：両者とも素ダメの DRAW_DMG_RATE 倍。ブースト中なら
+     与える側は BOOST_ATK_BONUS 倍、受ける側は BOOST_DEF_RATE 倍
+   - 決着（片方ジャスト）：敗者は 素ダメ × CLASH_WIN_DMG × 既存のブースト合成
+     （勝者発動で与ダメ BOOST_DMG 倍・敗者発動で被ダメ BOOST_DMG 倍）
+     × 勝者ブーストの与ダメ追加 BOOST_ATK_BONUS × 敗者ブーストの防御 BOOST_DEF_RATE。
+     勝者（ジャスト側）もチップダメージを受ける：素ダメ × JUST_DEF_RATE
+     × 敗者ブーストの与ダメ追加 × 勝者ブーストの防御
+   - ジャスト／相殺の被ダメは素ダメの TAKEN_FLOOR_RATE 倍を下限とする */
+function computeClashDamage(pc, pOK, cOK, pBoost, cBoost){
+  if (pOK && cOK){
+    const drawTo = (base, atkBoost, defBoost) => Math.max(
+      base * DRAW_DMG_RATE * (atkBoost ? BOOST_ATK_BONUS : 1) * (defBoost ? BOOST_DEF_RATE : 1),
+      base * TAKEN_FLOOR_RATE);
+    return { toP: drawTo(pc.dmgToP, cBoost, pBoost), toC: drawTo(pc.dmgToC, pBoost, cBoost) };
+  }
+  if (pOK || cOK){
+    const wBoost = pOK ? pBoost : cBoost;   // 勝者（ジャスト側）のブースト発動
+    const lBoost = pOK ? cBoost : pBoost;   // 敗者のブースト発動
+    const loserBase  = pOK ? pc.dmgToC : pc.dmgToP;
+    const winnerBase = pOK ? pc.dmgToP : pc.dmgToC;
+    const loserTaken = Math.max(
+      loserBase * CLASH_WIN_DMG * (wBoost ? BOOST_DMG : 1) * (lBoost ? BOOST_DMG : 1)
+        * (wBoost ? BOOST_ATK_BONUS : 1) * (lBoost ? BOOST_DEF_RATE : 1),
+      loserBase * TAKEN_FLOOR_RATE);
+    const winnerTaken = Math.max(
+      winnerBase * JUST_DEF_RATE * (lBoost ? BOOST_ATK_BONUS : 1) * (wBoost ? BOOST_DEF_RATE : 1),
+      winnerBase * TAKEN_FLOOR_RATE);
+    return pOK ? { toP: winnerTaken, toC: loserTaken } : { toP: loserTaken, toC: winnerTaken };
+  }
+  return { toP: pc.dmgToP, toC: pc.dmgToC };
 }
 
 function resolvePendingClash(){
@@ -1583,40 +1614,31 @@ function resolvePendingClash(){
   const pc = pendingClash;
   pendingClash = null;
   const P = fighters.player, C = fighters.cpu;
-  // デモ対戦では両者ともタップの代わりに確率でジャスト成否を決める（難易度は適用しない）。
-  // 瀕死時の復活ジャストも、この pOK / cOK をそのまま使う
+  // デモ対戦では両者ともタップの代わりに確率でジャスト成否を決める（難易度は適用しない）
   const pOK = demoMode ? Math.random() < DEMO_JUST_RATE
                        : tapTimes.some(t => Math.abs(t - pc.t) <= TAP_WINDOW);
   const cOK = Math.random() < (demoMode ? DEMO_JUST_RATE : CPU_TAP_RATE);
-  // ブースト発動中に解決した衝突は、ジャストの勝敗ダメージが BOOST_DMG 倍になる
-  // （勝てば大きく与え、負ければ大きく受ける）。両者のブーストは対称に効く：
-  // 勝ち側の発動で「与える」が倍、負け側の発動で「受ける」が倍になり、
-  // 両者とも発動中なら合計4倍になる。
+  // ブースト発動中に解決した衝突は、ダメージ計算にブースト補正が入る
+  // （既存の BOOST_DMG 合成に加え、v20で与ダメ BOOST_ATK_BONUS・被ダメ BOOST_DEF_RATE を追加。
+  //  詳細は computeClashDamage を参照）。
   // 発動が切れていれば、速度の減衰が残っていてもダメージは通常に戻る
   const pBoost = boostActiveOf(boostP);
   const cBoost = boostActiveOf(boostC);
-  // 瀕死のコマが関わる衝突は、通常の結果適用より先に決着／復活を判定する。
-  // 瀕死側がジャストできれば復活して、この衝突は通常どおり解決する。
-  // 瀕死側がジャストできなければ、その場で決着する
+  // 瀕死のコマが関わる衝突は、通常の結果適用より先に決着を判定する。
+  // v20: 瀕死側はジャスト成否によらず、この接触で決着する（復活は廃止）。
+  // 両者とも瀕死なら、先に瀕死になった方（dyingSeqが小さい方）の負け
   if (P.dying || C.dying){
-    const pFail = P.dying && !pOK;
-    const cFail = C.dying && !cOK;
-    if (pFail && cFail){
-      // 両者とも瀕死で両方失敗：先に瀕死になった方（dyingSeqが小さい方）の負け
+    if (P.dying && C.dying){
       return endBattle(P.dyingSeq > C.dyingSeq, 'finish');
     }
-    if (pFail){
-      // CPUがジャストでとどめを刺した場合は赤（CPUのブースト中なら特大）
+    if (P.dying){
+      // CPUがとどめを刺した場合は赤（CPUがジャスト＋ブースト中なら特大）
       spawnCpuJustBurst(P.x, P.z, cBoost && cOK);
       return endBattle(false, 'finish');
     }
-    if (cFail){
-      // プレイヤーがジャスト成功してとどめを刺した場合は青（ブースト中なら特大）
-      if (pOK) spawnJustBurst(C.x, C.z, pBoost);
-      return endBattle(true, 'finish');
-    }
-    if (P.dying) reviveFighter(P);
-    if (C.dying) reviveFighter(C);
+    // プレイヤーがとどめを刺した場合は青（ジャスト成功時はブースト連動の演出）
+    if (pOK) spawnJustBurst(C.x, C.z, pBoost);
+    return endBattle(true, 'finish');
   }
   const pushLoser = (loser, winner) => {
     const dx = loser.x - winner.x, dz = loser.z - winner.z;
@@ -1627,8 +1649,12 @@ function resolvePendingClash(){
     loser.vz += (dz / d) * kb;
   };
   if (pOK && cOK){
-    // 相殺：両者ノーダメージ。まず互いに跳ね返り（ノックバック）、
-    // その後テンションの引き寄せで再接近する流れにする
+    // 相殺：v20からは両者ノーダメージではなく、軽減ダメージ（素ダメの40%）を受ける。
+    // まず互いに跳ね返り（ノックバック）、その後テンションの引き寄せで
+    // 再接近する流れにする
+    const dd = computeClashDamage(pc, pOK, cOK, pBoost, cBoost);
+    P.spin -= dd.toP;
+    C.spin -= dd.toC;
     tension++;
     drawCount++;   // 相殺エスカレーション：回数を積み上げる（試合中リセットしない）
     const dx = C.x - P.x, dz = C.z - P.z;
@@ -1668,7 +1694,10 @@ function resolvePendingClash(){
     showClash('draw', '相殺！');
   } else if (pOK){
     C.fails++;
-    C.spin -= pc.dmgToC * CLASH_WIN_DMG * (pBoost ? BOOST_DMG : 1) * (cBoost ? BOOST_DMG : 1);
+    // 敗者は大ダメージ、ジャストした側もチップダメージを受ける（computeClashDamage）
+    const dd = computeClashDamage(pc, pOK, cOK, pBoost, cBoost);
+    P.spin -= dd.toP;
+    C.spin -= dd.toC;
     pushLoser(C, P);
     triggerClashFX(C.x, C.z, 0.85, true);
     spawnJustBurst(C.x, C.z, pBoost);   // プレイヤーのジャスト成功＝青
@@ -1676,7 +1705,10 @@ function resolvePendingClash(){
     showClash('good', 'ジャスト！');
   } else if (cOK){
     P.fails++;
-    P.spin -= pc.dmgToP * CLASH_WIN_DMG * (cBoost ? BOOST_DMG : 1) * (pBoost ? BOOST_DMG : 1);
+    // 敗者は大ダメージ、ジャストした側もチップダメージを受ける（computeClashDamage）
+    const dd = computeClashDamage(pc, pOK, cOK, pBoost, cBoost);
+    P.spin -= dd.toP;
+    C.spin -= dd.toC;
     pushLoser(P, C);
     triggerClashFX(P.x, P.z, 0.85, true);
     spawnCpuJustBurst(P.x, P.z, cBoost);   // CPUのジャスト成功（プレイヤー失敗）＝赤。CPUのブースト中は特大
@@ -1858,7 +1890,8 @@ if (P.launched && C.launched){
       triggerClashFX(P.x + nx * P.stats.radius, P.z + nz * P.stats.radius, strength, false);
       if (strength > 0.5) addHitstop(0.06);
       // 与ダメージは攻撃側の「こうげき」倍率だけで決まる（防御・トゲ等の特殊補正は廃止）
-      const dmg = atkF => Math.max(0.3, atkF.stats.atkMult * impact);
+      // v20: 素ダメージ全体を CLASH_DMG_SCALE 倍（下限もろとも）
+      const dmg = atkF => Math.max(0.3 * CLASH_DMG_SCALE, atkF.stats.atkMult * impact * CLASH_DMG_SCALE);
       // スピンダメージは即時適用せず、タップ判定（resolvePendingClash）に委ねる
       registerClash(dmg(C), dmg(P));
     }
@@ -1895,13 +1928,8 @@ function stepBattle(dt){
   for (let sub = 0; sub < nSub; sub++) stepPhysics(sdt, multP, multC);
   // 瀕死の記録：スピンが0になっても試合は終わらない（決着は次の接触で決まる）
   markDying();
-  // 制限時間（保険）：残りスピンが多い方の勝ち。
-  // 両方ともスピン0（瀕死）なら、先に瀕死になった方の負け
-  if (fightTime > 90){
-    if (P.spin !== C.spin) return endBattle(P.spin > C.spin, 'time');
-    if (P.dying && C.dying) return endBattle(P.dyingSeq > C.dyingSeq, 'time');
-    return endBattle(true, 'time');
-  }
+  // v20: 制限時間の判定は廃止。時間経過や残りスピンでは決着せず、
+  // 試合は接触による決着（瀕死ルール）でのみ終わる
 }
 
 /* --- 瀕死サイン（本体とゲージの赤色点滅） --- */
@@ -1935,7 +1963,7 @@ function syncFighters(dt, t){
     const tilt = (1 - spinRatio) * 0.30;
     f.mesh.rotation.x = Math.cos(t * 6.7 + f.phase) * tilt * 0.5;
     f.mesh.rotation.z = Math.sin(t * 8.0 + f.phase) * tilt * 0.5;
-    // 瀕死サイン：本体（実と帽子）を赤く点滅させる。復活すれば元の色に戻る
+    // 瀕死サイン：本体（実と帽子）を赤く点滅させる
     if (f.mesh.userData.blink){
       for (const b of f.mesh.userData.blink){
         if (f.dying && blinkOn){
@@ -2249,7 +2277,7 @@ launchBtn.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ================= デモ対戦（CPU同士の自動対戦） =================
    組み立ては両者ともランダム、発射は自動、ジャスト判定は DEMO_JUST_RATE の確率。
-   バトルの物理・ルール（衝突・相殺・テンション・瀕死と決着・制限時間）は
+   バトルの物理・ルール（衝突・相殺・テンション・瀕死と決着）は
    通常モードと完全に同じコードを通し、入力（発射とジャスト）だけを差し替える */
 function startDemo(){
   demoMode = true;
