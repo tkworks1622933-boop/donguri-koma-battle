@@ -817,6 +817,7 @@ previewCam.lookAt(0, 1.0, 0);
 const ARENA_R = 6;                       // 土俵の半径
 const BOWL_DEPTH = 1.5;                  // すり鉢の深さ（中心→縁の高さ。傾斜強化で1.2→1.5）
 const bowlY = r => BOWL_DEPTH * (r / ARENA_R) * (r / ARENA_R);  // すり鉢の高さ
+const bowlHeightAt = (x, z) => bowlY(Math.hypot(x, z));   // 任意地点（x,z）の盤面の高さ
 const SLOPE_PULL = 3.0;                  // 斜面で中心へ引かれる力の係数（傾斜強化で2.4→3.0）
 const LIP_R = 5.9;          // 縁のヘリの位置（中心からの距離）。常時ガードレールとして働き、コマは場外に出ない
 /* --- 衝突タイミングの調整パラメータ --- */
@@ -1614,14 +1615,15 @@ function finishTiltAngle(s){
 /* 敗者の姿勢（位置・傾き・見た目の回転）を現在のシーケンス状態から適用する */
 function applyFinishPose(s, pdt){
   const L = s.loser;
-  const d = Math.hypot(L.x, L.z);
   let ang = finishTiltAngle(s);
   // fail パターン：倒れる前はその場でフラフラする（傾きの揺れがだんだん大きくなる）
   if (s.pattern === 'fail' && s.fallStart < 0){
     ang = 0.16 * Math.min(1, s.t / 0.8) * Math.sin(s.t * 11);
   }
-  const lift = Math.sin(Math.min(Math.abs(ang), FINISH_TILT_MAX)) * 0.12;   // 倒れた時に実が地面へめり込むのを軽く逃がす
-  L.mesh.position.set(L.x, bowlY(Math.min(d, ARENA_R + 0.6)) + lift, L.z);
+  // 倒れる時は中心ではなく縁で支えるように持ち上げる（回転中心が盤面の高さのままだと
+  // 体が斜面にめり込むため、傾きに応じて sin × 0.38 × 体の半径 だけ浮かせる）
+  const lift = Math.sin(Math.min(Math.abs(ang), FINISH_TILT_MAX)) * 0.38 * L.stats.radius;
+  L.mesh.position.set(L.x, bowlHeightAt(L.x, L.z) + lift, L.z);
   L.mesh.quaternion.setFromAxisAngle(s.axis, ang);
   if (pdt > 0){
     const decay = 1 - Math.min(1, s.t / s.prm.dur) * 0.6;
@@ -1685,25 +1687,40 @@ function skipFinish(){
    pushIn パターンは敗者へゆっくり寄る。それ以外は通常カメラのまま */
 const _lookTarget = new THREE.Vector3(0, 0, 0);
 const _camTmp = new THREE.Vector3();
+
+/* 決着カメラの安全クランプ：計算で置いたカメラが盤面やリムにめり込まないよう、
+   中心からの水平距離を 7.5 以内に収め、盤面プロファイルより 1.4 以上上に保つ。
+   通常カメラ（battleCamBase）はフィット計算済みの位置なので対象外 */
+function clampFinishCamera(){
+  const p = battleCam.position;
+  const d = Math.hypot(p.x, p.z);
+  if (d > 7.5){ const k = 7.5 / d; p.x *= k; p.z *= k; }
+  const minY = bowlHeightAt(p.x, p.z) + 1.4;
+  if (p.y < minY) p.y = minY;
+}
+
 function poseFinishCamera(){
   const s = finishSeq, L = s.loser, t = s.t;
   _lookTarget.set(0, 0, 0);
   if (s.prm.cuts){
     if (t < 0.6){
-      const d = Math.max(0.6, Math.hypot(L.x, L.z));
-      battleCam.position.set(L.x + (L.x / d) * 2.4, 2.1, L.z + (L.z / d) * 2.4);
+      // 寄り：敗者の外側に置くとリムの壁の裏に入るため、中心と敗者の間・高めから狙う
+      battleCam.position.set(L.x * 0.45, bowlHeightAt(L.x * 0.45, L.z * 0.45) + 3.0, L.z * 0.45);
       _lookTarget.set(L.x, 0.9, L.z);
+      clampFinishCamera();
     } else if (t < 1.2){
       battleCam.position.copy(battleCamBase);
     } else {
       battleCam.position.set(L.x * 0.45, 15.5, L.z * 0.45 + 0.35);
       _lookTarget.set(L.x, 0, L.z);
+      clampFinishCamera();
     }
   } else if (s.prm.pushIn){
     const k = Math.min(1, t / (s.prm.dur * 0.8)) * 0.28;
     _camTmp.set(L.x, 1.2, L.z);
     battleCam.position.copy(battleCamBase).lerp(_camTmp, k);
     _lookTarget.set(L.x * k, 0.4 * k, L.z * k);
+    clampFinishCamera();
   } else {
     battleCam.position.copy(battleCamBase);
   }
