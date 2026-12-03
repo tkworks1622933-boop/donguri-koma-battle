@@ -234,14 +234,14 @@ const PANTS = {
    capY/capR: パンツを被せる高さと、その高さでの実の半径。パンツはこの半径に合わせて付くので、
    どのパンツ×本体の組み合わせでも帽子が実の幅に合い、見た目が破綻しない */
 const BODIES = {
-  maru: { name:'丸', sx:1.00, sy:1.00, mass:1.00, st:{ atk:6, hp:6, spd:6 },
-    nutCol:0xb57a38, nutRough:0.60, capY:0.88, capR:0.97,
-    nutPts:[[0.001,0.00],[0.30,0.02],[0.55,0.08],[0.78,0.22],[0.92,0.42],[0.99,0.62],[1.00,0.78],[0.94,0.92],[0.82,1.00]] },
-  futo: { name:'太', sx:1.14, sy:0.78, mass:1.15, st:{ atk:5, hp:8, spd:5 },
+  maru: { name:'丸', sx:0.80, sy:1.32, mass:1.00, st:{ atk:6, hp:6, spd:6 },
+    nutCol:0xc99047, nutRough:0.25, capY:1.02, capR:0.92,
+    nutPts:[[0.001,0.00],[0.22,0.03],[0.45,0.10],[0.68,0.24],[0.84,0.44],[0.93,0.66],[0.95,0.86],[0.90,1.02],[0.78,1.12],[0.60,1.17]] },
+  futo: { name:'太', sx:1.14, sy:1.51, mass:1.15, st:{ atk:5, hp:8, spd:5 },
     nutCol:0x9e6527, nutRough:0.70, capY:0.76, capR:0.95,
     nutPts:[[0.001,0.00],[0.34,0.02],[0.62,0.07],[0.85,0.18],[0.97,0.36],[1.00,0.55],[0.97,0.72],[0.86,0.84],[0.70,0.90]] },
-  hoso: { name:'細', sx:0.80, sy:1.32, mass:0.80, st:{ atk:3, hp:3, spd:12 },
-    nutCol:0xc99047, nutRough:0.25, capY:1.02, capR:0.92,
+  hoso: { name:'細', sx:0.68, sy:1.46, mass:0.80, st:{ atk:3, hp:3, spd:12 },
+    nutCol:0xb57a38, nutRough:0.25, capY:1.02, capR:0.92,
     nutPts:[[0.001,0.00],[0.22,0.03],[0.45,0.10],[0.68,0.24],[0.84,0.44],[0.93,0.66],[0.95,0.86],[0.90,1.02],[0.78,1.12],[0.60,1.17]] },
   kuri: { name:'栗', sx:1.02, sy:0.95, mass:1.05, st:{ atk:8, hp:4, spd:6 },
     nutCol:0x6e3f1d, huskCol:0x86662c, nutRough:0.35, capY:1.14, capR:0.84, iga:true },
@@ -436,9 +436,9 @@ function petalTexture(){
 /* 実のテクスチャ：縦筋・斑点・色ムラを描く。本体種ごとに描き込みの性格を変えて
    色味の個性を強める（テクスチャは白〜灰の乗算用で、色そのものはマテリアル色が決める） */
 const NUT_TEX_PARAMS = {
-  maru: { base:0.90, streaks:110, streakAlpha:0.15, speckles:900,  speckleAlpha:0.18, mottles:26, mottleAlpha:0.09, seed:1101 },
+  maru: { base:0.93, streaks:175, streakAlpha:0.09, speckles:380,  speckleAlpha:0.11, mottles:14, mottleAlpha:0.05, seed:3303 },
   futo: { base:0.88, streaks:90,  streakAlpha:0.19, speckles:1250, speckleAlpha:0.22, mottles:42, mottleAlpha:0.13, seed:2202 },
-  hoso: { base:0.93, streaks:175, streakAlpha:0.09, speckles:380,  speckleAlpha:0.11, mottles:14, mottleAlpha:0.05, seed:3303 },
+  hoso: { base:0.90, streaks:110, streakAlpha:0.15, speckles:900,  speckleAlpha:0.18, mottles:26, mottleAlpha:0.09, seed:1101 },
   kuri: { base:0.86, streaks:80,  streakAlpha:0.21, speckles:1450, speckleAlpha:0.26, mottles:46, mottleAlpha:0.15, seed:4404 },
 };
 const _nutTexCache = {};
