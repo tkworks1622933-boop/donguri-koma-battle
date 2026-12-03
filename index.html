@@ -1410,7 +1410,7 @@ let fighters = null;      // { player, cpu }
 let demoMode = false;     // デモ対戦（CPU同士の自動対戦）かどうか
 let demoTimer = null;     // デモ対戦の自動発射／次の対戦への移行タイマー
 let cpuBuild = null;
-let phase = 'ready';      // ready | fight | done
+let phase = 'ready';      // ready | fight | finish | done
 let charging = false, power = 0;
 let fightTime = 0, cpuTimer = -1;
 let tension = 0;            // 相殺で貯まるテンション（引き寄せの強さ）
@@ -1467,6 +1467,7 @@ function startBattle(pBuild = selection){
     }
   }
   fighters = { player: makeFighter(pBuild, 'player'), cpu: makeFighter(cpuBuild, 'cpu') };
+  finishSeq = null;   // 決着演出の状態もリセット（カメラ・姿勢・スローは通常に戻る）
   phase = 'ready'; charging = false; power = 0; fightTime = 0; cpuTimer = -1;
   tension = 0; firstClash = false; tapTimes = []; pendingClash = null; feedbackUntil = 0;
   drawCount = 0; paceMult = 1;
@@ -1518,7 +1519,7 @@ function launchFighter(f, startHour, targetHour, powerVal){
   f.mesh.visible = true;
 }
 
-function endBattle(win, reason){
+function endBattle(win, reason, delayMs = 700){
   if (phase === 'done') return;
   phase = 'done';
   const titleEl = document.getElementById('result-title');
@@ -1539,7 +1540,173 @@ function endBattle(win, reason){
         demoTimer = setTimeout(startNextDemo, 3000);
       }
     }
-  }, 700);
+  }, delayMs);
+}
+
+/* ================= 決着演出（v22） =================
+   決着が決まった瞬間に即結果を出さず、決着パターンに応じた1.6〜2.0秒の
+   演出シーケンス（phase = 'finish'）を挟んでから結果カードを出す。
+   演出中のタップは結果表示へのスキップとして扱い、ジャスト判定には使わない。
+   敗者は全パターン共通で最後に横倒しになり、結果カードの下でも倒れたままになる */
+
+/* 決着パターンの選択（純粋関数）。
+   winnerJ/loserJ: 勝者・敗者がその接触でジャストしたか。
+   winnerBoost/loserBoost: 勝者・敗者のブーストのダメージ倍率が有効だったか。
+   優先順位: both_boost > boost_just > just > draw > fail */
+function selectFinishPattern(winnerJ, loserJ, winnerBoost, loserBoost){
+  if (winnerBoost && loserBoost) return 'both_boost';
+  if (winnerBoost && winnerJ) return 'boost_just';
+  if (winnerJ && !loserJ) return 'just';
+  if (winnerJ && loserJ) return 'draw';
+  return 'fail';
+}
+
+/* パターンごとの演出パラメータ。
+   kb: 敗者に与える吹っ飛び初速、dur: 演出の長さ（秒・実時間）、
+   slowScale/slowDur: 序盤スローモーション（敗者の物理に掛ける倍率と継続秒数）、
+   cuts: 3カメ切り替え、pushIn: カメラがゆっくり寄る、fr: 敗者の減速の強さ、shake: 開始時のシェイク */
+const FINISH_PRM = {
+  both_boost: { kb: 19,  dur: 2.0, slowScale: 0.30, slowDur: 0.9, cuts: true,  pushIn: false, fr: 1.4, shake: 0.55 },
+  boost_just: { kb: 16,  dur: 1.9, slowScale: 0.35, slowDur: 0.8, cuts: true,  pushIn: false, fr: 1.4, shake: 0.45 },
+  just:       { kb: 10,  dur: 1.6, slowScale: 0.60, slowDur: 0.5, cuts: false, pushIn: true,  fr: 1.4, shake: 0 },
+  draw:       { kb: 2.5, dur: 1.7, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 3.0, shake: 0 },
+  fail:       { kb: 0,   dur: 1.6, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 3.0, shake: 0 },
+};
+const FINISH_TILT_MAX  = 85 * Math.PI / 180;   // 倒れた角度
+const FINISH_TILT_PEAK = 95 * Math.PI / 180;   // バウンドの行き過ぎ（オーバーシュート）
+
+let finishSeq = null;   // 決着演出の状態 { pattern, prm, win, winner, loser, t, fallStart, axis, dirX, dirZ, spinRate, done }
+
+function startFinish(win, winnerJ, loserJ, winnerBoost, loserBoost){
+  const pattern = selectFinishPattern(winnerJ, loserJ, winnerBoost, loserBoost);
+  const prm = FINISH_PRM[pattern];
+  const winner = win ? fighters.player : fighters.cpu;
+  const loser  = win ? fighters.cpu : fighters.player;
+  // 敗者が吹っ飛ぶ／倒れる向き：勝者から敗者へ（離れる向き）
+  let dx = loser.x - winner.x, dz = loser.z - winner.z;
+  let d = Math.hypot(dx, dz);
+  if (d < 0.01){ dx = loser.x; dz = loser.z; d = Math.hypot(dx, dz); }
+  if (d < 0.01){ dx = 1; dz = 0; d = 1; }
+  dx /= d; dz /= d;
+  if (prm.kb > 0){ loser.vx = dx * prm.kb; loser.vz = dz * prm.kb; }
+  else { loser.vx = 0; loser.vz = 0; }
+  phase = 'finish';
+  finishSeq = {
+    pattern, prm, win, winner, loser,
+    t: 0, fallStart: -1, done: false,
+    // 倒れる向きに直交する水平軸。この軸まわりの回転で、その向きへ倒れる
+    axis: new THREE.Vector3(dz, 0, -dx),
+    dirX: dx, dirZ: dz,
+    spinRate: (pattern === 'fail' || pattern === 'draw') ? 6 : 26,   // 吹っ飛び中の見た目の回転の速さ
+  };
+  if (prm.shake > 0) addShake(prm.shake, 0.45);
+}
+
+/* 倒れの角度：0.5秒かけて 95°まで行き過ぎてから 85°に落ち着く（小さなバウンド） */
+function finishTiltAngle(s){
+  if (s.fallStart < 0) return 0;
+  const p = Math.min(1, (s.t - s.fallStart) / 0.5);
+  const ease = x => 1 - Math.pow(1 - x, 3);
+  if (p <= 0.65) return FINISH_TILT_PEAK * ease(p / 0.65);
+  return FINISH_TILT_PEAK - (FINISH_TILT_PEAK - FINISH_TILT_MAX) * ease((p - 0.65) / 0.35);
+}
+
+/* 敗者の姿勢（位置・傾き・見た目の回転）を現在のシーケンス状態から適用する */
+function applyFinishPose(s, pdt){
+  const L = s.loser;
+  const d = Math.hypot(L.x, L.z);
+  let ang = finishTiltAngle(s);
+  // fail パターン：倒れる前はその場でフラフラする（傾きの揺れがだんだん大きくなる）
+  if (s.pattern === 'fail' && s.fallStart < 0){
+    ang = 0.16 * Math.min(1, s.t / 0.8) * Math.sin(s.t * 11);
+  }
+  const lift = Math.sin(Math.min(Math.abs(ang), FINISH_TILT_MAX)) * 0.12;   // 倒れた時に実が地面へめり込むのを軽く逃がす
+  L.mesh.position.set(L.x, bowlY(Math.min(d, ARENA_R + 0.6)) + lift, L.z);
+  L.mesh.quaternion.setFromAxisAngle(s.axis, ang);
+  if (pdt > 0){
+    const decay = 1 - Math.min(1, s.t / s.prm.dur) * 0.6;
+    L.mesh.userData.spinG.rotation.y += L.spinDir * s.spinRate * decay * pdt;
+  }
+}
+
+/* 決着演出の進行（実時間 dt で呼ばれる）。敗者だけ簡易物理で動かす */
+function updateFinish(dt){
+  const s = finishSeq;
+  if (!s || s.done) return;
+  s.t += dt;
+  const L = s.loser, prm = s.prm;
+  const ts = s.t < prm.slowDur ? prm.slowScale : 1;   // 序盤スローモーションは敗者の物理にだけ掛ける
+  const pdt = dt * ts;
+  L.x += L.vx * pdt; L.z += L.vz * pdt;
+  const fr = Math.exp(-prm.fr * pdt);
+  L.vx *= fr; L.vz *= fr;
+  // 縁のヘリ（常時ガードレール）：通常時と同じクランプ＋反発係数0.55の跳ね返し
+  let bounced = false;
+  const dLip = Math.hypot(L.x, L.z);
+  if (dLip > LIP_R){
+    const nx = L.x / dLip, nz = L.z / dLip;
+    L.x = nx * LIP_R; L.z = nz * LIP_R;
+    const vr = L.vx * nx + L.vz * nz;
+    if (vr > 0){
+      L.vx -= (1 + 0.55) * vr * nx;
+      L.vz -= (1 + 0.55) * vr * nz;
+      bounced = true;
+    }
+  }
+  // 倒れ始めの判定
+  if (s.fallStart < 0){
+    const spd = Math.hypot(L.vx, L.vz);
+    if (s.pattern === 'fail'){
+      if (s.t >= 0.8) s.fallStart = s.t;        // フラフラし終えてから倒れる
+    } else if (s.pattern === 'draw'){
+      if (s.t >= 0.55) s.fallStart = s.t;       // 仰け反りは早めに始める
+    } else if (bounced || spd < 3.2 || s.t >= prm.dur - 0.75){
+      s.fallStart = s.t;                        // 吹っ飛び：止まり際・ヘリ跳ね返り・時間切れのいずれか
+    }
+  }
+  applyFinishPose(s, pdt);
+  if (s.t >= prm.dur) completeFinish();
+}
+
+/* 演出を終えて結果カードを出す。スキップ時も倒れた最終姿勢で止める */
+function completeFinish(){
+  const s = finishSeq;
+  if (!s || s.done) return;
+  if (s.fallStart < 0) s.fallStart = s.t - 0.5;   // 倒れ切っていない場合は最終姿勢を即適用する
+  s.done = true;
+  applyFinishPose(s, 0);
+  endBattle(s.win, 'finish', 0);
+}
+function skipFinish(){
+  if (phase === 'finish') completeFinish();
+}
+
+/* 決着演出中のカメラ。cuts パターンは 寄り→引き（通常）→真上 の3カメ切り替え、
+   pushIn パターンは敗者へゆっくり寄る。それ以外は通常カメラのまま */
+const _lookTarget = new THREE.Vector3(0, 0, 0);
+const _camTmp = new THREE.Vector3();
+function poseFinishCamera(){
+  const s = finishSeq, L = s.loser, t = s.t;
+  _lookTarget.set(0, 0, 0);
+  if (s.prm.cuts){
+    if (t < 0.6){
+      const d = Math.max(0.6, Math.hypot(L.x, L.z));
+      battleCam.position.set(L.x + (L.x / d) * 2.4, 2.1, L.z + (L.z / d) * 2.4);
+      _lookTarget.set(L.x, 0.9, L.z);
+    } else if (t < 1.2){
+      battleCam.position.copy(battleCamBase);
+    } else {
+      battleCam.position.set(L.x * 0.45, 15.5, L.z * 0.45 + 0.35);
+      _lookTarget.set(L.x, 0, L.z);
+    }
+  } else if (s.prm.pushIn){
+    const k = Math.min(1, t / (s.prm.dur * 0.8)) * 0.28;
+    _camTmp.set(L.x, 1.2, L.z);
+    battleCam.position.copy(battleCamBase).lerp(_camTmp, k);
+    _lookTarget.set(L.x * k, 0.4 * k, L.z * k);
+  } else {
+    battleCam.position.copy(battleCamBase);
+  }
 }
 
 /* ================= 衝突タイミング判定 ================= */
@@ -1624,6 +1791,11 @@ function resolvePendingClash(){
   // 発動が切れていれば、速度の減衰が残っていてもダメージは通常に戻る
   const pBoost = boostActiveOf(boostP);
   const cBoost = boostActiveOf(boostC);
+  // 決着時は即結果表示にせず、決着演出（v22）へ渡す。
+  // win から勝者・敗者それぞれのジャスト成否とブースト状態を引く
+  const finishWith = (win) => startFinish(win,
+    win ? pOK : cOK, win ? cOK : pOK,
+    win ? pBoost : cBoost, win ? cBoost : pBoost);
   // 瀕死のコマが関わる衝突は、通常の結果適用より先に決着を判定する。
   // v21: 原則として瀕死側はこの接触で決着するが、唯一の例外として
   // 「瀕死側だけがジャスト成功し、相手が失敗」した場合は瀕死側が生存する
@@ -1636,22 +1808,22 @@ function resolvePendingClash(){
         // 片方だけジャスト：失敗した側がとどめを刺される（演出は片側瀕死の決着と同じ）
         if (pOK){
           spawnJustBurst(C.x, C.z, pBoost);   // プレイヤーのジャスト＝青
-          return endBattle(true, 'finish');
+          return finishWith(true);
         }
         spawnCpuJustBurst(P.x, P.z, cBoost);  // CPUのジャスト＝赤（ブースト中は特大）
-        return endBattle(false, 'finish');
+        return finishWith(false);
       }
-      return endBattle(P.dyingSeq > C.dyingSeq, 'finish');
+      return finishWith(P.dyingSeq > C.dyingSeq);
     }
     if (P.dying && !(pOK && !cOK)){
       // CPUがとどめを刺した場合は赤（CPUがジャスト＋ブースト中なら特大）
       spawnCpuJustBurst(P.x, P.z, cBoost && cOK);
-      return endBattle(false, 'finish');
+      return finishWith(false);
     }
     if (C.dying && !(cOK && !pOK)){
       // プレイヤーがとどめを刺した場合は青（ジャスト成功時はブースト連動の演出）
       if (pOK) spawnJustBurst(C.x, C.z, pBoost);
-      return endBattle(true, 'finish');
+      return finishWith(true);
     }
     // ここまで来るのは「瀕死側だけジャスト成功・相手は失敗」の生存ケースのみ。
     // 決着させず、このまま下の通常の結果適用（決着交換）に落とす
@@ -1965,6 +2137,8 @@ function syncFighters(dt, t){
   const blinkOn = (t % DYING_PERIOD) < DYING_PERIOD / 2;
   for (const f of [fighters.player, fighters.cpu]){
     if (!f.launched) continue;
+    // 決着演出中と演出後の敗者は finish 側が姿勢（倒れた姿勢）を持つので、通常の同期では触らない
+    if (finishSeq && f === finishSeq.loser) continue;
     const d = Math.hypot(f.x, f.z);
     let y = bowlY(Math.min(d, ARENA_R + 0.6));
     const spinNow = Math.max(0, f.spin);
@@ -2209,6 +2383,8 @@ function updateTrail(dt){
 window.addEventListener('pointerdown', e => {
   // ブーストボタン（と上部のブーストゲージ）上のポインタ操作はジャスト判定のタップとして記録しない
   if (e.target.closest && e.target.closest('#launch-btn, #boost-gauge-wrap, #boost-gauge-wrap-cpu')) return;
+  // 決着演出中のタップは結果表示へのスキップ（ジャスト判定には記録しない）
+  if (screen === 'battle' && phase === 'finish'){ skipFinish(); return; }
   if (screen === 'battle' && phase === 'fight') tapTimes.push(nowS());
 });
 
@@ -2332,6 +2508,7 @@ function startNextDemo(){
 }
 function stopDemo(){
   demoMode = false;
+  finishSeq = null;
   clearTimeout(demoTimer);
   nameP.textContent = 'あなた';
   nameC.textContent = 'CPU';
@@ -2426,12 +2603,22 @@ function animate(){
     let bdt = dt;
     if (hitstop > 0){ hitstop -= dt; bdt = dt * 0.06; }
     if (phase === 'fight') stepBattle(bdt);
-    syncFighters(bdt, t);
+    // 決着演出：実時間で進める。勝者の見た目の回転は演出の進行に合わせて緩やかに弱める
+    if (phase === 'finish') updateFinish(dt);
+    const syncDt = (phase === 'finish' && finishSeq)
+      ? bdt * (1 - 0.65 * Math.min(1, finishSeq.t / finishSeq.prm.dur)) : bdt;
+    syncFighters(syncDt, t);
     updateFX(bdt);
     updateTrail(bdt);
     updateTimingUI();
-    // カメラ：フィット位置を基準に、シェイクの残り時間に応じてランダムにずらす
-    battleCam.position.copy(battleCamBase);
+    // カメラ：通常はフィット位置を基準に、シェイクの残り時間に応じてランダムにずらす。
+    // 決着演出中はパターンごとのカメラワーク（カット／寄り）が位置と注視点を持つ
+    if (phase === 'finish' && finishSeq){
+      poseFinishCamera();
+    } else {
+      battleCam.position.copy(battleCamBase);
+      _lookTarget.set(0, 0, 0);
+    }
     if (shakeT > 0){
       shakeT -= dt;
       const k = Math.max(0, shakeT / shakeDur) * shakeAmp;
@@ -2439,7 +2626,7 @@ function animate(){
       battleCam.position.y += (Math.random() * 2 - 1) * k * 0.6;
       battleCam.position.z += (Math.random() * 2 - 1) * k;
     }
-    battleCam.lookAt(0, 0, 0);
+    battleCam.lookAt(_lookTarget);
     renderer.render(battleScene, battleCam);
   } else {
     if (previewTop) previewTop.userData.spinG.rotation.y += dt * 1.4;
