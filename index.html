@@ -847,14 +847,14 @@ const DRAW_KB_RATE = 0.25;  // 相殺1回ごとに相殺ノックバックが増
 const PACE_STEP = 0.10;     // 相殺1回ごとのペース倍率の上昇（+10%）
 const PACE_CAP = 2.0;       // ペース倍率の上限
 /* --- ブーストボタン（プレイヤー専用） --- */
-let BOOST_MULT = 30;        // ブースト倍率（デバッグ入力の初期値）。効き方は「摩擦を 1/N に弱める＋遠心力補正」で、力そのものには掛からない。組み立て画面のデバッグ入力で上書きされる
+let BOOST_MULT = 30;        // ブースト倍率（デバッグ入力の初期値）。v29: 効き方は「摩擦を 1/N に弱める＋駆動力（周回ドライブ・最低速度の押し出し・引き寄せ）にも倍率をそのまま掛ける（圧縮なし）＋遠心力補正」。異常に大きな倍率では挙動も異常になるのが仕様（調整は倍率の値そのもので行う）。組み立て画面のデバッグ入力で上書きされる
 const BOOST_FADE = 1.0;     // 発動が切れた後、通常速度へ戻るまでにかける秒数
 const BOOST_DMG = 2;        // ブースト発動中にジャストの勝敗がついたときのダメージ倍率（発動中ずっと有効）
 const BOOST_GAUGE_MAX = 5.0;   // ブーストゲージの容量（発動で全消費する）
 const BOOST_DURATION = BOOST_GAUGE_MAX;  // ブーストの発動時間（固定・プレイヤーは調整できない）。発動でゲージ全消費なので容量と同じ5秒
 const BOOST_RECOVER_RATE = 1.5;  // ゲージ回復の遅さ（減った分のこの倍の時間をかけて戻る）
 const BOOST_COOLDOWN = 1.0;    // ゲージがMaxに戻ってから再使用できるまでの秒数
-const BOOST_PULL = 6.0;        // ブースト中の引き寄せ加速度（フルブースト時・相手方向。テンション最大4.0や序盤ブースト1.5より強い）
+const BOOST_PULL = 6.0;        // ブースト中の引き寄せ加速度の係数（相手方向）。v29: 実際の加速度は BOOST_PULL × (倍率-1)（正規化なし）。倍率30で 174、テンション最大4.0や序盤ブースト1.5よりはるかに強い
 /* スタート方式：時計の文字盤の位置から、目標の時計位置へ真っ直ぐ発射する直進ダッシュ。
    プレイヤーは7時→11時（左側を上がる）、CPUは1時→5時（右側を下がる）で、
    直進＋すり鉢の傾斜＋周回力が合わさって時計回りの流れになる */
@@ -864,6 +864,7 @@ const START_R = 5.0;        // 発射位置の中心からの距離（ヘリの�
 /* スピン自然減衰（/秒）。ステータスに依存しない一定値（v20: 3.2→2.0に抑制） */
 const SPIN_DECAY = 2.0;
 const BASE_FRICTION = 0.22;   // 速度の摩擦係数（/秒）。ブースト中はプレイヤーだけ 1/N に弱まる
+const SPEED_CEILING = 3000;   // 速度の絶対上限（v29）。異常な倍率設定でも NaN や数値暴走で壊れないための安全弁で、通常の到達速度には干渉しない
 const battleScene = new THREE.Scene();
 battleScene.background = new THREE.Color(0xf7ead2);
 addLights(battleScene, 9);
@@ -2441,18 +2442,21 @@ function resolvePendingClash(){
 }
 
 /* 物理の1ステップ（stepBattle からサブステップで複数回呼ばれる）。
-   力（斜面・周回ドライブ・押し出し・引き寄せ）はブースト前のスケールで計算し、
-   ブーストで変わるのはそのコマの摩擦の弱さと遠心力補正だけ（両者対称） */
+   v29: ブースト倍率はそのコマの駆動力（周回ドライブ・最低速度の押し出し・
+   引き寄せ）にも圧縮なしでそのまま掛かり、摩擦は 1/N に弱まる（両者対称）。
+   斜面の引力だけは環境の力として倍率を掛けない。異常に大きな倍率では
+   挙動も異常になるが、速度の絶対上限とサブステップで「壊れない」ことは担保する */
 function stepPhysics(sdt, multP, multC){
   const P = fighters.player, C = fighters.cpu;
 for (const f of [P, C]){
   if (!f.launched) continue;
-  // このコマの「力」のスケール：両コマ共通のペース倍率 × そのコマ個別のスピード倍率。
-  // ブースト倍率は力（周回ドライブ・最低速度の押し出し）には掛けない。
-  // ブーストで変わるのは摩擦の弱さと遠心力補正だけにして、「速さだけが変わる」形にする
-  const spdScale = paceMult * f.stats.spdMult;
   const fMult = (f === P) ? multP : multC;   // このコマ自身のブースト倍率
   const isBoosting = fMult > 1;
+  // このコマの「力」のスケール：両コマ共通のペース倍率 × そのコマ個別のスピード倍率。
+  // v29: 駆動力（周回ドライブ・最低速度の押し出し）にはブースト倍率もそのまま掛ける
+  // （v13〜v28の「力はブースト前スケールで計算する」はユーザー指示で廃止。圧縮はしない）
+  const spdScale = paceMult * f.stats.spdMult;
+  const driveScale = spdScale * fMult;   // 駆動力用のスケール（ブースト倍率込み。非ブースト時は fMult=1 で従来どおり）
   // スピン減衰（ステータスに依存しない一定値）
   f.spin -= SPIN_DECAY * sdt;
   const d = Math.hypot(f.x, f.z);
@@ -2471,21 +2475,22 @@ for (const f of [P, C]){
   // 描き続けてしまった。そこで
   //   ・d<=1.5 で補正ゼロ、d>=3.5 でフル、その間は smoothstep で滑らかにフェード
   //   ・割る距離には下限 2.5 を設ける
-  //   ・補正加速度自体に上限 30 を設ける
+  //   ・補正加速度の上限は v29 で 30 → 1e7 に緩和（駆動力に倍率が掛かって高速化した分、
+  //     向心加速度も v^2/d で自然に大きくなる必要がある。上限は事実上の NaN 防止のみ）
   if (isBoosting && d > 0.01){
     const fadeT = Math.min(1, Math.max(0, (d - 1.5) / (3.5 - 1.5)));
     const fade = fadeT * fadeT * (3 - 2 * fadeT);
     if (fade > 0){
       const v2 = f.vx * f.vx + f.vz * f.vz;
       const dEff = Math.max(d, 2.5);
-      const aCent = Math.min((v2 / dEff) * (1 - 1 / (fMult * fMult)) * fade, 30);
+      const aCent = Math.min((v2 / dEff) * (1 - 1 / (fMult * fMult)) * fade, 1e7);
       f.vx -= (f.x / d) * aCent * sdt;
       f.vz -= (f.z / d) * aCent * sdt;
     }
   }
   // 摩擦（旧0.5→0.22に弱めて、滑りが長続きするように）。
-  // ブースト中はそのコマだけ摩擦係数を 1/N に弱める：力はブースト前のまま、
-  // 減衰だけが弱くなるので、到達速度がおよそ N 倍まで伸びる
+  // ブースト中はそのコマだけ摩擦係数を 1/N に弱める（v29でも不変。
+  // v29では駆動力にも倍率が掛かるので、到達速度はさらにその上まで伸びる）
   const fr = Math.exp(-BASE_FRICTION / (isBoosting ? fMult : 1) * sdt);
   f.vx *= fr; f.vz *= fr;
   // 静止させない：進行方向を曲げて土俵を周回させる力＋最低速度の維持。
@@ -2497,23 +2502,24 @@ for (const f of [P, C]){
     if (spd > 0.05){
       // 速度に垂直な向きの力（強さはスピン残量によらず一定）。両者とも時計回り
       const px = -f.vz / spd, pz = f.vx / spd;
-      const drive = 1.15 * spdScale;
+      const drive = 1.15 * driveScale;
       f.vx += px * f.orbit * drive * sdt;
       f.vz += pz * f.orbit * drive * sdt;
     }
-    if (spd < 0.55 * spdScale){
+    if (spd < 0.55 * driveScale){
       // 止まりそうになったら、土俵の接線方向へそっと押し出す
+      // （維持する最低速度も押し出しの加速度も driveScale 基準＝ブースト中は倍率込み）
       let tx, tz;
       if (d > 0.3){ tx = (-f.z / d) * f.orbit; tz = (f.x / d) * f.orbit; }
       else { tx = f.orbit; tz = 0; }
-      f.vx += tx * 2.4 * spdScale * sdt;
-      f.vz += tz * 2.4 * spdScale * sdt;
+      f.vx += tx * 2.4 * driveScale * sdt;
+      f.vz += tz * 2.4 * driveScale * sdt;
     }
   }
   // 速度の上限（斜面加速での暴走防止）
   {
     const spd = Math.hypot(f.vx, f.vz);
-    const cap = 13 * spdScale * (isBoosting ? fMult : 1);   // 安全弁。到達速度そのものは摩擦の仕組み側で決まる
+    const cap = Math.min(13 * spdScale * (isBoosting ? fMult : 1), SPEED_CEILING);   // 安全弁＋絶対上限（v29）。到達速度そのものは駆動力と摩擦の仕組み側で決まる
     if (spd > cap){ f.vx *= cap / spd; f.vz *= cap / spd; }
   }
   // ※フラつきの速度ノイズは廃止した（軌道を乱していたため）。
@@ -2550,14 +2556,14 @@ if (tension > 0 && P.launched && C.launched){
 
 // ブースト中の引き寄せ：ブーストで速度が上がっている間だけ、そのコマが
 // 相手方向へ強く引かれ、軌道が相手に向かってはっきり曲がる（両者対称）。
-// 強さはブースト倍率の進み具合（(倍率-1)/(設定倍率-1)）に比例させるので、
-// 減衰フェーズでは弱まりながら消えていく
+// v29: 強さは正規化せず (そのコマの倍率-1) にそのまま比例させる（フルブーストで
+// BOOST_PULL × (N-1)、非ブーストで 0）。減衰フェーズでは倍率が下がるにつれて弱まっていく
 for (const [f, o, m] of [[P, C, multP], [C, P, multC]]){
   if (m <= 1 || !f.launched || !o.launched) continue;
   const dx = o.x - f.x, dz = o.z - f.z;
   const d = Math.hypot(dx, dz);
   if (d > 0.01){
-    const a = BOOST_PULL * (m - 1) / Math.max(0.001, BOOST_MULT - 1) * sdt;
+    const a = BOOST_PULL * (m - 1) * sdt;
     f.vx += (dx / d) * a; f.vz += (dz / d) * a;
   }
 }
@@ -2641,7 +2647,7 @@ function stepBattle(dt){
   // 1サブステップあたりの移動量が接触距離の半分以下になるよう積分を分割する
   const maxSpd = Math.max(Math.hypot(P.vx, P.vz), Math.hypot(C.vx, C.vz));
   const contactDist = P.stats.radius + C.stats.radius;
-  const nSub = Math.min(48, Math.max(1, Math.ceil(maxSpd * dt / (contactDist * 0.5))));
+  const nSub = Math.min(480, Math.max(1, Math.ceil(maxSpd * dt / (contactDist * 0.5))));   // v29: 上限 48→480（倍率直掛けで高速化しても1サブステップの移動量ルールを保てるように）
   const sdt = dt / nSub;
   for (let sub = 0; sub < nSub; sub++) stepPhysics(sdt, multP, multC);
   // 瀕死の記録：スピンが0になっても試合は終わらない（決着は次の接触で決まる）
@@ -2938,7 +2944,7 @@ function updateBoostBtn(){
     return;
   }
   // 減衰フェーズ：倍率が通常へ戻るにつれて色も通常色へ
-  const k = (m - 1) / (BOOST_MULT - 1);
+  const k = (m - 1) / Math.max(0.001, BOOST_MULT - 1);   // BOOST_MULT=1 のときのゼロ除算ガード
   _boostBtnCol.copy(BOOST_BTN_BASE).lerp(BOOST_BTN_KEEP, k);
   launchBtn.style.background = '#' + _boostBtnCol.getHexString();
   launchBtn.style.boxShadow = '';
