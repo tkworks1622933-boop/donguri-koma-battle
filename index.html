@@ -1762,6 +1762,11 @@ function poseFinishCamera(){
    勝者の周りを球軌道で半周して背後に回るカメラワークに変更。終点の距離は
    勝者の全身寸法（実測バウンディングボックス）とFOV／アスペクトから
    「全身＋約18%の余白」に決める。結果表示の保持も同じ終点画角を使う。
+   v28：1カメ（真上）の不具合2点を修正——①接触シェイク中に画面全体が
+   ロールして敗者が瞬間移動して見える（真上カメラの lookAt の up が視線と
+   ほぼ平行で不安定なため。up を (0,0,-1) に固定して解消）、②太陽の影が
+   盤面中央に離れて落ちて半透明の「もう1体」に見える（真上の間だけ両コマの
+   castShadow を無効化）。
    ムービー中も finishSeq は生きており、終了／スキップ時は completeFinish が
    結果カードを出す。
    敗者がプレイヤー側でも同じコード（勝者・敗者の役割ベース）で鏡像になる */
@@ -2020,6 +2025,13 @@ function setupMovieSeg(i){
   m.seg = i; m.segT = 0; m.impactDone = false;
   m.loserSlide = 0; m.loserSpinRate = 18;
   const W = m.winnerMesh, L = m.loserMesh;
+  // v28：1カメ（真上）では、太陽（5,10,4）の影がコマから約1.5離れた盤面
+  // 中央付近に落ち、すり鉢の斜面で伸びて PCFSoft でぼけるため、半透明の
+  // 「もう1体のコマ」に見える。真上の間だけ両コマの影を止める（斜めの
+  // カメでは影はコマの足元に付くので従来どおり残す）
+  const cast = i !== 0;
+  W.traverse(o => { if (o.isMesh) o.castShadow = cast; });
+  L.traverse(o => { if (o.isMesh) o.castShadow = cast; });
   W.quaternion.identity();
   // ズーム（seg3）へ移る時は、吹き飛び中の敗者の姿勢をリセットしない
   if (!(i === 3 && m.flight)) L.quaternion.identity();
@@ -2131,6 +2143,9 @@ function setupMovieResultHold(){
   if (!m) return;
   m.hold = true;
   m.shakeT = 0;   // 保持中はカメラを静止させる（接触時のシェイクを持ち越さない）
+  // v28：1カメ中にスキップされた場合に備え、影（seg0 では両コマとも無効化）を戻す
+  m.winnerMesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  m.loserMesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const wz = 0.55 - (m.wRad + m.lRad);   // seg2 で勝者が接触した位置
   m.winnerMesh.position.set(0, movieGroundY(0, wz), wz);
   m.winnerMesh.quaternion.identity();
@@ -2156,13 +2171,20 @@ function poseMovieCamera(){
   const m = movieState;
   movieCam.aspect = battleCam.aspect;
   movieCam.updateProjectionMatrix();
+  movieCam.up.set(0, 1, 0);
   if (!m){
     movieCam.position.set(0, 3, 7);
     movieCam.lookAt(0, 1, 0);
     return;
   }
   if (m.seg === 0){
-    // 1カメ：真上から（盤面が大きくなった分、少し高く）
+    // 1カメ：真上から（盤面が大きくなった分、少し高く）。
+    // v28：真上カメラは up=(0,1,0) だと視線とほぼ平行で lookAt のロールが
+    // 不安定になり、接触シェイクのランダムなオフセット（±0.16）で画面全体が
+    // フレームごとに最大±83°回ってしまう（敗者が瞬間移動して見えた主因）。
+    // up を (0,0,-1) に固定すると画面右＝+X で安定し、無シェイク時の画角は
+    // 従来と同一のまま、シェイクは小さな平行移動だけになる
+    movieCam.up.set(0, 0, -1);
     movieCam.position.set(0, 10.5, 0.02);
     _movieTarget.set(0, 0, 0);
   } else if (m.seg === 1){
