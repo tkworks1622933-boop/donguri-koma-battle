@@ -1763,6 +1763,58 @@ function updateFinish(dt){
   if (s.t >= prm.dur) completeFinish();
 }
 
+/* ============ v32: 決着演出中も勝者は動き続ける ============
+   従来は決着が決まった瞬間から勝者の移動が止まり、その場で回るだけだった。
+   盤面側の決着（just / draw / fail）では、敗者が倒れる間も、その後結果カードが
+   出ている間も、勝者はバトル中と同じ単独物理（stepFighterSolo）で土俵を
+   周回し続ける。相手との相互作用（衝突の決着判定・ジャスト・テンション・
+   引き寄せ）は一切なし。敗者は障害物として扱い、勝者がめり込まないよう
+   軽く跳ね返すだけ（ダメージ・演出・音なし）。ムービー決着（別シーン）は対象外 */
+
+/* 倒れている／倒れゆく敗者に対する勝者の当たり判定。敗者は動かさず、勝者だけを
+   接触距離まで押し出して、法線方向の接近速度をヘリのガードレールと同じ
+   反発係数0.55で返す */
+function collideWinnerWithLoser(W, L){
+  const dx = W.x - L.x, dz = W.z - L.z;
+  const minDist = W.stats.radius + L.stats.radius;
+  const dist = Math.hypot(dx, dz);
+  if (dist >= minDist) return;
+  let nx = 1, nz = 0;   // 中心が一致した場合は適当な法線で押し出す
+  if (dist > 0.0001){ nx = dx / dist; nz = dz / dist; }
+  W.x = L.x + nx * minDist;
+  W.z = L.z + nz * minDist;
+  const vn = W.vx * nx + W.vz * nz;   // 敗者へ近づく成分は負
+  if (vn < 0){
+    W.vx -= (1 + 0.55) * vn * nx;
+    W.vz -= (1 + 0.55) * vn * nz;
+  }
+}
+
+/* 決着演出中（phase 'finish'）と結果表示中（phase 'done'）に、勝者の単独物理を
+   実時間 dt で進める。序盤スローモーションは敗者の倒れ演出（updateFinish 内の
+   pdt）にだけ掛かるもので、勝者の移動には掛けない。
+   ブースト倍率は boostMultOf が 'fight' 以外では 1 を返すため、演出中の勝者は
+   通常時の力で周回する。スピンはバトル中と同じく減衰させるが0で止め、
+   瀕死の記録（markDying）は呼ばない——決着は確定済みで、ここから試合が
+   再び終わることはない */
+function stepWinnerDuringFinish(dt){
+  const s = finishSeq;
+  if (!s || s.movie) return;
+  const W = s.winner, L = s.loser;
+  if (!W.launched) return;
+  const mult = (W === fighters.player) ? currentBoostMult() : cpuBoostMult();
+  // サブステップ分割はバトル中と同じ基準（1ステップの移動量が接触距離の半分以下）
+  const contactDist = W.stats.radius + L.stats.radius;
+  const maxSpd = Math.hypot(W.vx, W.vz);
+  const nSub = Math.min(480, Math.max(1, Math.ceil(maxSpd * dt / (contactDist * 0.5))));
+  const sdt = dt / nSub;
+  for (let i = 0; i < nSub; i++){
+    stepFighterSolo(W, sdt, mult);
+    collideWinnerWithLoser(W, L);
+  }
+  if (W.spin < 0) W.spin = 0;
+}
+
 /* 演出を終えて結果カードを出す。倒れ切っていない場合は最終姿勢を即適用して止める。
    ムービー決着（v26）では盤面に戻らず、ムービー側を「勝者ズームの最終状態」に
    固定して、その上に結果カードを出す（復帰は startBattle / stopDemo の clearMovie） */
@@ -2509,16 +2561,13 @@ function resolvePendingClash(){
   if (C.dying && C.spin < 0) C.spin = 0;
 }
 
-/* 物理の1ステップ（stepBattle からサブステップで複数回呼ばれる）。
-   v29: ブースト倍率はそのコマの駆動力（周回ドライブ・最低速度の押し出し・
-   引き寄せ）にも圧縮なしでそのまま掛かり、摩擦は 1/N に弱まる（両者対称）。
-   斜面の引力だけは環境の力として倍率を掛けない。異常に大きな倍率では
-   挙動も異常になるが、速度の絶対上限とサブステップで「壊れない」ことは担保する */
-function stepPhysics(sdt, multP, multC){
-  const P = fighters.player, C = fighters.cpu;
-for (const f of [P, C]){
-  if (!f.launched) continue;
-  const fMult = (f === P) ? multP : multC;   // このコマ自身のブースト倍率
+/* 1体分の単独物理（stepPhysics の各コマ分の切り出し）。斜面の引力・遠心力補正・
+   摩擦・周回ドライブ・最低速度の押し出し・速度上限・位置の積分・ヘリの
+   ガードレールまで。相手との相互作用（テンション／ブースト引き寄せ／序盤
+   ブースト／衝突）は含まない。バトル中は stepPhysics が両者分を呼び、
+   決着演出中・結果表示中（v32）は勝者分だけを stepWinnerDuringFinish が呼ぶ */
+function stepFighterSolo(f, sdt, fMult){
+  if (!f.launched) return;
   const isBoosting = fMult > 1;
   // このコマの「力」のスケール：両コマ共通のペース倍率 × そのコマ個別のスピード倍率。
   // v29: 駆動力（周回ドライブ・最低速度の押し出し）にはブースト倍率もそのまま掛ける
@@ -2610,6 +2659,16 @@ for (const f of [P, C]){
     }
   }
 }
+
+/* 物理の1ステップ（stepBattle からサブステップで複数回呼ばれる）。
+   v29: ブースト倍率はそのコマの駆動力（周回ドライブ・最低速度の押し出し・
+   引き寄せ）にも圧縮なしでそのまま掛かり、摩擦は 1/N に弱まる（両者対称）。
+   斜面の引力だけは環境の力として倍率を掛けない。異常に大きな倍率では
+   挙動も異常になるが、速度の絶対上限とサブステップで「壊れない」ことは担保する */
+function stepPhysics(sdt, multP, multC){
+  const P = fighters.player, C = fighters.cpu;
+  stepFighterSolo(P, sdt, multP);
+  stepFighterSolo(C, sdt, multC);
 
 // テンションによる引き寄せ（相殺が続くほど接近が速くなり、タップが難しくなる）
 if (tension > 0 && P.launched && C.launched){
@@ -3213,8 +3272,11 @@ function animate(){
     // ブースト決着は盤面ではなく再現ムービー（v24）側を進める
     if (phase === 'finish'){
       if (finishSeq && finishSeq.movie) updateMovie(dt);
-      else updateFinish(dt);
+      else { stepWinnerDuringFinish(dt); updateFinish(dt); }
     }
+    // 結果表示中も、盤面側決着では勝者が土俵を周回し続ける（v32）。
+    // ムービー決着の結果表示はムービー画面の保持（updateMovieHold）側が持つので対象外
+    if (phase === 'done' && finishSeq && !finishSeq.movie) stepWinnerDuringFinish(dt);
     // ムービー決着の結果表示中は、ズームした勝者のムービー画面を保持し続ける（v26）
     if (phase === 'done' && movieState && movieState.hold) updateMovieHold(dt);
     const syncDt = (phase === 'finish' && finishSeq)
