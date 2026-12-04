@@ -879,12 +879,14 @@ addLights(battleScene, 9);
   pmrem.dispose();
 }
 const battleCam = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
-{
+/* すり鉢アリーナ一式（地面・すり鉢・リム・ヘリ・同心円ライン）をシーンへ構築する。
+   バトル盤面と決着ムービー（v25〜）で同じ盤面を共有するため共通化した */
+function buildArena(scene){
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(40, 40),
     new THREE.MeshStandardMaterial({ color:0xefdcb2, roughness:1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06;
-  battleScene.add(ground);
+  scene.add(ground);
 
   const bowl = latheFrom([
     [0.001,0.00],[1.0,0.04],[2.0,0.17],[3.0,0.38],[4.0,0.67],[5.0,1.04],[5.5,1.26],[6.0,1.50],[6.35,1.73],[6.6,1.40],
@@ -905,21 +907,21 @@ const battleCam = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
     }
     bowl.geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   }
-  battleScene.add(bowl);
+  scene.add(bowl);
 
   // 縁（リム）：太く・濃くして土俵の輪郭と立ち上がりを強調
   const rim = new THREE.Mesh(
     new THREE.TorusGeometry(6.35, 0.13, 12, 56),
     new THREE.MeshStandardMaterial({ color:0x6e4520, roughness:0.8 }));
   rim.rotation.x = Math.PI / 2; rim.position.y = 1.73;
-  battleScene.add(rim);
+  scene.add(rim);
 
   // 縁の内側の低いヘリ（唇状の盛り上がり）。リムより低く・細くして「ちょっとした」段差にする
   const lip = new THREE.Mesh(
     new THREE.TorusGeometry(LIP_R, 0.075, 10, 64),
     new THREE.MeshStandardMaterial({ color:0x8a5a2a, roughness:0.8 }));
   lip.rotation.x = Math.PI / 2; lip.position.y = bowlY(LIP_R) + 0.03;
-  battleScene.add(lip);
+  scene.add(lip);
 
   // 斜面に沿った同心円ライン（濃淡交互で、窪みの等高線として目で追えるように）
   const ringMats = [
@@ -930,9 +932,10 @@ const battleCam = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
     const line = new THREE.Mesh(new THREE.TorusGeometry(r, 0.028, 8, 64), ringMats[i % 2]);
     line.rotation.x = Math.PI / 2;
     line.position.y = bowlY(r) + 0.012;
-    battleScene.add(line);
+    scene.add(line);
   });
 }
+buildArena(battleScene);
 
 /* ================= 衝突の演出 =================
    火花パーティクル／衝撃波リング／画面シェイク／ヒットストップ／WebAudioの打撃音 */
@@ -1742,50 +1745,39 @@ function poseFinishCamera(){
   }
 }
 
-/* ================= 決着ムービー（v24） =================
+/* ================= 決着ムービー（v24〜、v25改訂） =================
    ブースト決着（both_boost / boost_just）では盤面カメラのカットをやめ、
-   完全に別のステージで同じ2体を再現した「リプレイ風ムービー」に差し替える。
+   別シーンで同じ2体を再現した「リプレイ風ムービー」に差し替える。
    盤面との位置の矛盾は許容（ユーザー承認済み）。構成は
-   真上→真横→敗者の真後ろ→勝者ズーム の4セグメント・合計約3.2秒。
+   真上→真横→敗者の真後ろ→勝者ズーム の4セグメント・合計3.4秒。
+   v25：ステージは専用の円盤ではなく、プレイ中とまったく同じすり鉢アリーナ
+   （buildArena をバトルと共用し、背景色・照明もバトルに揃えた）。
+   敗者は倒れず、3カメの接触で場外まで吹き飛ばされる。
    ムービー中も finishSeq は生きており、終了／スキップ時は completeFinish が
    従来どおり盤面の敗者に倒れた最終姿勢を適用して結果カードを出す。
    敗者がプレイヤー側でも同じコード（勝者・敗者の役割ベース）で鏡像になる */
 
-const MOVIE_DUR = 3.2;                              // ムービー全体の長さ（秒）
-const MOVIE_SEG_DURS = [0.65, 0.65, 1.10, 0.80];    // 真上／真横／真後ろ／ズーム
+const MOVIE_DUR = 3.4;                              // ムービー全体の長さ（秒）
+const MOVIE_SEG_DURS = [0.65, 0.65, 1.30, 0.80];    // 真上／真横／真後ろ／ズーム
+/* ムービーでもコマをすり鉢に乗せる設置高さ（盤面の syncFighters と同じ +0.07） */
+const movieGroundY = (x, z) => bowlY(Math.min(Math.hypot(x, z), ARENA_R)) + 0.07;
+/* 3カメの場外吹き飛びの初速と重力。勝者から離れる向き（+Z）に放物線を描き、
+   カメラ（z=4.15）の頭上を抜け、リム上端（1.86）を越えて場外へ落ちる数値 */
+const MOVIE_FLY_VZ = 9.0;    // 水平初速
+const MOVIE_FLY_VY = 6.8;    // 上向き初速
+const MOVIE_FLY_G  = 9.5;    // 重力
 
-/* --- ムービー専用ステージ（1回だけ作り、コマだけ決着ごとに入れ替える） --- */
+/* --- ムービー用シーン（1回だけ作り、コマだけ決着ごとに入れ替える） ---
+   v25：ステージはプレイ中の盤面そのもの（buildArena でバトルと共用し、
+   背景色・照明もバトルに揃えた） */
 const movieScene = new THREE.Scene();
-movieScene.background = new THREE.Color(0x1e2c4a);   // 濃い藍の闇にクリームの円盤を浮かべる
-addLights(movieScene, 5);
+movieScene.background = new THREE.Color(0xf7ead2);   // バトル盤面と同色
+addLights(movieScene, 9);
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   movieScene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
   pmrem.dispose();
-  // スポットライト風の天井光（下地は addLights の太陽＋半球光で担保）
-  const spot = new THREE.SpotLight(0xfff2d8, 180, 0, 0.52, 0.8, 1.5);
-  spot.position.set(2.5, 9, 2.5);
-  movieScene.add(spot);
-  movieScene.add(spot.target);
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(30, 40),
-    new THREE.MeshStandardMaterial({ color: 0x1e2c4a, roughness: 1 }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.03;
-  movieScene.add(floor);
-  const disc = new THREE.Mesh(
-    new THREE.CircleGeometry(3.4, 48),
-    new THREE.MeshStandardMaterial({ color: 0xf3e3bb, roughness: 1 }));
-  disc.rotation.x = -Math.PI / 2;
-  disc.receiveShadow = true;
-  movieScene.add(disc);
-  const trim = new THREE.Mesh(
-    new THREE.RingGeometry(3.4, 3.78, 48),
-    new THREE.MeshStandardMaterial({ color: 0x2e4a7a, roughness: 0.9 }));
-  trim.rotation.x = -Math.PI / 2;
-  trim.position.y = 0.002;
-  trim.receiveShadow = true;
-  movieScene.add(trim);
+  buildArena(movieScene);
 }
 const movieCam = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
 
@@ -1868,7 +1860,7 @@ mVorPoints.frustumCulled = false;
 movieScene.add(mVorPoints);
 let mVorCursor = 0, mVorAcc = 0;
 
-function updateMovieVortex(dt, active, wx, wz, rgb){
+function updateMovieVortex(dt, active, wx, wy, wz, rgb){
   if (active){
     mVorAcc += dt * 55;
     while (mVorAcc >= 1){
@@ -1895,7 +1887,7 @@ function updateMovieVortex(dt, active, wx, wz, rgb){
     d.h += d.vh * dt;
     const rr = d.rad * (1 + d.h * 0.5);
     mVorPos[i * 3]     = wx + Math.cos(d.ang) * rr;
-    mVorPos[i * 3 + 1] = 0.05 + d.h;
+    mVorPos[i * 3 + 1] = wy + d.h;
     mVorPos[i * 3 + 2] = wz + Math.sin(d.ang) * rr;
     const k = d.life / d.maxLife;
     mVorCol[i * 3]     = rgb[0] * k;
@@ -1940,15 +1932,21 @@ function updateMovieFX(dt){
 
 /* --- ムービーの状態と振り付け --- */
 let movieState = null;
-/* seg2 で敗者が倒れる軸：勝者は -Z 側から突っ込むので、倒れる向きは +Z、
-   回転軸はそれに直交する +X（盤面側の axis 計算と同じ規則） */
+/* seg2 で敗者が吹き飛ぶ際のタンブル回転軸：勝者は -Z 側から突っ込むので
+   吹き飛ぶ向きは +Z、回転軸はそれに直交する +X */
 const MOVIE_FALL_AXIS = new THREE.Vector3(1, 0, 0);
 
-/* 倒れの角度カーブ（盤面側の finishTiltAngle と同じ：95°まで行き過ぎて85°へ） */
-function movieTilt(p){
-  const ease = x => 1 - Math.pow(1 - x, 3);
-  if (p <= 0.65) return FINISH_TILT_PEAK * ease(p / 0.65);
-  return FINISH_TILT_PEAK - (FINISH_TILT_PEAK - FINISH_TILT_MAX) * ease((p - 0.65) / 0.35);
+/* 場外への吹き飛び（放物線）：位置を積分し、スピン＋タンブルで回転しながら
+   飛ばす。seg2 の接触で始まり、ズーム（seg3）の間も画面外で飛び続ける */
+function stepMovieFlight(dt){
+  const m = movieState, L = m.loserMesh, f = m.flight;
+  f.vy -= MOVIE_FLY_G * dt;
+  L.position.x += f.vx * dt;
+  L.position.y += f.vy * dt;
+  L.position.z += f.vz * dt;
+  L.userData.spinG.rotation.y += m.lSpinDir * 26 * dt;
+  f.tumble += 7.5 * dt;
+  L.quaternion.setFromAxisAngle(MOVIE_FALL_AXIS, f.tumble);
 }
 
 function clearMovie(){
@@ -1984,7 +1982,7 @@ function setupMovie(s){
     // バースト色はライブ盤面と同じ規則（プレイヤー側の勝ち＝青／CPU側の勝ち＝赤）
     burstColor: wSide === 'player' ? 0x3fa9ff : 0xff4040,
     vortexRgb: wSide === 'player' ? [0.72, 0.90, 1.00] : [0.62, 1.00, 0.60],
-    impactDone: false, freeze: 0, fallStart: -1,
+    impactDone: false, freeze: 0, flight: null,
     loserSlide: 0, loserSpinRate: 18,
     shakeAmp: 0, shakeT: 0, shakeDur: 0.2,
   };
@@ -1994,19 +1992,20 @@ function setupMovie(s){
 function setupMovieSeg(i){
   const m = movieState;
   m.seg = i; m.segT = 0; m.impactDone = false;
-  m.fallStart = -1; m.loserSlide = 0; m.loserSpinRate = 18;
+  m.loserSlide = 0; m.loserSpinRate = 18;
   const W = m.winnerMesh, L = m.loserMesh;
   W.quaternion.identity();
-  L.quaternion.identity();
-  if (i === 0){        // 真上：左右に分かれて構える
-    W.position.set(-2.0, 0, 0);
-    L.position.set(1.55, 0, 0);
+  // ズーム（seg3）へ移る時は、吹き飛び中の敗者の姿勢をリセットしない
+  if (!(i === 3 && m.flight)) L.quaternion.identity();
+  if (i === 0){        // 真上：左右に分かれて構える（すり鉢の斜面に乗せる）
+    W.position.set(-2.0, movieGroundY(-2.0, 0), 0);
+    L.position.set(1.55, movieGroundY(1.55, 0), 0);
   } else if (i === 1){ // 真横：同じ対決を横から取り直す
-    W.position.set(-2.3, 0, 0);
-    L.position.set(1.5, 0, 0);
+    W.position.set(-2.3, movieGroundY(-2.3, 0), 0);
+    L.position.set(1.5, movieGroundY(1.5, 0), 0);
   } else if (i === 2){ // 真後ろ：敗者の背後から勝者が突っ込む配置
-    W.position.set(0, 0, -3.1);
-    L.position.set(0, 0, 0.55);
+    W.position.set(0, movieGroundY(0, -3.1), -3.1);
+    L.position.set(0, movieGroundY(0, 0.55), 0.55);
   }
   // seg3（ズーム）は seg2 の最終配置を引き継ぐ
 }
@@ -2054,10 +2053,12 @@ function updateMovie(dt){
         vortexActive = true;
         const u = Math.min(1, (m.segT - dashFrom) / (dashTo - dashFrom));
         W.position.x = startX + (loserX - gap - startX) * _easeInQuad(u);
-        if (u >= 1) movieImpact(W.position.x + m.wRad, 0.85, 0);
+        W.position.y = movieGroundY(W.position.x, 0);
+        if (u >= 1) movieImpact(W.position.x + m.wRad, L.position.y + 0.7, 0);
       }
     } else if (!frozen){
       L.position.x += m.loserSlide * dt;
+      L.position.y = movieGroundY(L.position.x, 0);
       m.loserSlide *= Math.exp(-4.5 * dt);
       L.userData.spinG.rotation.y += m.lSpinDir * m.loserSpinRate * dt;
       m.loserSpinRate *= Math.exp(-3 * dt);
@@ -2071,22 +2072,24 @@ function updateMovie(dt){
         vortexActive = true;
         const u = Math.min(1, (m.segT - dashFrom) / (dashTo - dashFrom));
         W.position.z = -3.1 + (0.55 - gap + 3.1) * _easeInQuad(u);
-        if (u >= 1) movieImpact(0, 0.85, 0.55 - m.lRad);
+        W.position.y = movieGroundY(0, W.position.z);
+        if (u >= 1) movieImpact(0, L.position.y + 0.7, 0.55 - m.lRad);
       }
     } else {
-      // 敗者が仰け反って倒れる（盤面側と同じカーブと縁支点の浮かせ）
-      if (m.fallStart < 0) m.fallStart = m.segT;
-      const p = Math.min(1, (m.segT - m.fallStart) / 0.5);
-      const ang = movieTilt(p);
-      const lift = Math.sin(Math.min(ang, FINISH_TILT_MAX)) * 0.38 * m.lRad;
-      L.position.set(0, lift, 0.55 + 0.35 * (1 - Math.pow(1 - p, 2)));
-      L.quaternion.setFromAxisAngle(MOVIE_FALL_AXIS, ang);
+      // 敗者は倒れず、場外まで吹き飛ばされる（v25）。発射の瞬間にもう一段バースト
+      if (!m.flight){
+        m.flight = { vx: 0, vy: MOVIE_FLY_VY, vz: MOVIE_FLY_VZ, tumble: 0 };
+        spawnMovieBurst(L.position.x, L.position.y + 0.7, L.position.z, m.burstColor);
+        spawnMovieSparks(L.position.x, L.position.y + 0.7, L.position.z, 30);
+      }
+      stepMovieFlight(dt);
     }
   } else {
-    // ズーム：勝者はその場で回り続ける
+    // ズーム：勝者はその場で回り続ける。敗者は画面外で飛び続ける
     W.userData.spinG.rotation.y += m.wSpinDir * 15 * dt;
+    if (m.flight) stepMovieFlight(dt);
   }
-  updateMovieVortex(dt, vortexActive, W.position.x, W.position.z, m.vortexRgb);
+  updateMovieVortex(dt, vortexActive, W.position.x, W.position.y, W.position.z, m.vortexRgb);
   updateMovieFX(dt);
   if (m.t >= MOVIE_DUR) completeFinish();
 }
@@ -2105,13 +2108,13 @@ function poseMovieCamera(){
     return;
   }
   if (m.seg === 0){
-    // 1カメ：真上から
-    movieCam.position.set(0, 8.8, 0.02);
+    // 1カメ：真上から（盤面が大きくなった分、少し高く）
+    movieCam.position.set(0, 10.5, 0.02);
     _movieTarget.set(0, 0, 0);
   } else if (m.seg === 1){
-    // 2カメ：真横から低く
-    movieCam.position.set(0.4, 1.15, 6.6);
-    _movieTarget.set(0, 0.9, 0);
+    // 2カメ：真横から。リム（r=6.35・上端1.86）にめり込まないよう内側・高めに置く
+    movieCam.position.set(0.4, 2.3, 5.6);
+    _movieTarget.set(0, 0.85, 0);
   } else if (m.seg === 2){
     // 3カメ：敗者の真後ろ（カメラ→敗者→勝者の一直線）から
     movieCam.position.set(0, 1.65, 4.15);
