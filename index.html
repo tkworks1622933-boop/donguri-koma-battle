@@ -1752,18 +1752,27 @@ function poseFinishCamera(){
    ブースト決着（both_boost / boost_just）では盤面カメラのカットをやめ、
    別シーンで同じ2体を再現した「リプレイ風ムービー」に差し替える。
    盤面との位置の矛盾は許容（ユーザー承認済み）。構成は
-   真上→真横→敗者の真後ろ→勝者ズーム の4セグメント・合計3.4秒。
+   真上→真横→敗者の真後ろ→勝者の背後への周回ズーム の4セグメント・合計3.5秒。
    v25：ステージは専用の円盤ではなく、プレイ中とまったく同じすり鉢アリーナ
    （buildArena をバトルと共用し、背景色・照明もバトルに揃えた）。
    敗者は倒れず、3カメの接触で場外まで吹き飛ばされる。
    v26：3カメを高くして吹き飛びがカメラにめり込まないようにし、結果表示は
    盤面に戻らず勝者ズームのまま保持する（setupMovieResultHold / updateMovieHold）。
+   v27：フィニッシュの寄りズームを廃し、敗者がフレームアウトする所から
+   勝者の周りを球軌道で半周して背後に回るカメラワークに変更。終点の距離は
+   勝者の全身寸法（実測バウンディングボックス）とFOV／アスペクトから
+   「全身＋約18%の余白」に決める。結果表示の保持も同じ終点画角を使う。
    ムービー中も finishSeq は生きており、終了／スキップ時は completeFinish が
    結果カードを出す。
    敗者がプレイヤー側でも同じコード（勝者・敗者の役割ベース）で鏡像になる */
 
-const MOVIE_DUR = 3.4;                              // ムービー全体の長さ（秒）
-const MOVIE_SEG_DURS = [0.65, 0.65, 1.30, 0.80];    // 真上／真横／真後ろ／ズーム
+const MOVIE_DUR = 3.5;                              // ムービー全体の長さ（秒）
+const MOVIE_SEG_DURS = [0.65, 0.65, 1.00, 1.20];    // 真上／真横／真後ろ／背後への周回ズーム
+/* フィニッシュ終点で勝者の全身（帽子・へた・軸の先まで）が収まる距離の余白率。
+   1.18 で全身がフレームの約85%に収まる（≒15〜18%の余白、v27）。
+   敗者がフレームアウトする時刻（3カメ開始0.55秒の接触＋約0.45秒でカメラ脇を
+   通過）に合わせて seg2 は 1.00 秒にし、その境界から周回を始める */
+const MOVIE_FIT_MARGIN = 1.18;
 /* ムービーでもコマをすり鉢に乗せる設置高さ（盤面の syncFighters と同じ +0.07） */
 const movieGroundY = (x, z) => bowlY(Math.min(Math.hypot(x, z), ARENA_R)) + 0.07;
 /* 3カメの場外吹き飛びの初速と重力。勝者から離れる向き（+Z）に放物線を描き、
@@ -1982,11 +1991,19 @@ function setupMovie(s){
   const loserMesh  = buildTopMesh(L.sel, wSide === 'player' ? 'cpu' : 'player');
   movieScene.add(winnerMesh);
   movieScene.add(loserMesh);
+  // 勝者の全身寸法（帽子・へた・軸の先、トゲトゲの棘まで）を実測しておく。
+  // フィニッシュ終点のカメラ距離を「全身＋余白」に合わせる計算に使う（v27）
+  winnerMesh.updateMatrixWorld(true);
+  const wBox = new THREE.Box3().setFromObject(winnerMesh);
+  const wSize = wBox.getSize(new THREE.Vector3());
   movieState = {
     t: 0, seg: -1, segT: 0,
     winnerMesh, loserMesh,
     wSpinDir: W.spinDir, lSpinDir: L.spinDir,
     wRad: W.stats.radius, lRad: L.stats.radius,
+    wFitH: wSize.y,                                     // 全身の高さ
+    wFitR: Math.max(wSize.x, wSize.z) / 2,              // 横方向の半幅（最大）
+    wCenterDY: (wBox.min.y + wBox.max.y) / 2,           // メッシュ原点から中心までの高さ
     // バースト色はライブ盤面と同じ規則（プレイヤー側の勝ち＝青／CPU側の勝ち＝赤）
     burstColor: wSide === 'player' ? 0x3fa9ff : 0xff4040,
     vortexRgb: wSide === 'player' ? [0.72, 0.90, 1.00] : [0.62, 1.00, 0.60],
@@ -2094,7 +2111,7 @@ function updateMovie(dt){
       stepMovieFlight(dt);
     }
   } else {
-    // ズーム：勝者はその場で回り続ける。敗者は画面外で飛び続ける
+    // 周回ズーム：勝者はその場で回り続ける。敗者は画面外で飛び続ける
     W.userData.spinG.rotation.y += m.wSpinDir * 15 * dt;
     if (m.flight) stepMovieFlight(dt);
   }
@@ -2103,15 +2120,17 @@ function updateMovie(dt){
   if (m.t >= MOVIE_DUR) completeFinish();
 }
 
-/* ムービー終了／スキップ時の結果表示の保持（v26）。
-   ムービー画面を「seg2で接触した位置にいる勝者へのズーム完了」の状態に固定し、
-   結果カードはその上に重ねる。敗者は場外へ飛んで消えたものとして隠す
-   （スキップ時は吹き飛び途中でも同じ最終状態へジャンプする）。
+/* ムービー終了／スキップ時の結果表示の保持（v26、画角は v27）。
+   ムービー画面を「seg2で接触した位置にいる勝者への周回ズーム完了
+   （背後・全身＋余白の画角）」の状態に固定し、結果カードはその上に重ねる。
+   敗者は場外へ飛んで消えたものとして隠す（スキップ時は吹き飛び途中でも
+   同じ最終状態へジャンプする）。
    保持の解除は次戦の startBattle / stopDemo が呼ぶ clearMovie に任せる */
 function setupMovieResultHold(){
   const m = movieState;
   if (!m) return;
   m.hold = true;
+  m.shakeT = 0;   // 保持中はカメラを静止させる（接触時のシェイクを持ち越さない）
   const wz = 0.55 - (m.wRad + m.lRad);   // seg2 で勝者が接触した位置
   m.winnerMesh.position.set(0, movieGroundY(0, wz), wz);
   m.winnerMesh.quaternion.identity();
@@ -2157,16 +2176,34 @@ function poseMovieCamera(){
     movieCam.position.set(0, 3.6, 4.4);
     _movieTarget.set(0, 0.95, -0.5);
   } else {
-    // フィニッシュ：場外へ消えた敗者を背に、回り続ける勝者へ寄ってズーム
+    // フィニッシュ（v27）：敗者がフレームアウトした所から、勝者の周りを
+    // 球軌道で回り込んで背後に着く。始点は3カメ位置（勝者の +Z 側・高め）で、
+    // 方位を +X 側（3カメから見た画面右）へ半周させ、高度は途中で膨らませて
+    // 「斜め右上を回って背後へ」の弧を描く。終点は勝者の背後（-Z 側）・
+    // 高度≒12°で、距離は全身＋約18%の余白が入るよう実測寸法と FOV／
+    // アスペクトから決める。結果表示の保持（v26）も u=1 のこの画角を使う
     const u = Math.min(1, m.segT / MOVIE_SEG_DURS[3]);
     const e = u * u * (3 - 2 * u);
-    const wx = m.winnerMesh.position.x, wz = m.winnerMesh.position.z;
-    _movieCamFrom.set(0, 3.6, 4.4);
-    _movieCamTo.set(wx + 1.5, 1.35, wz + 2.3);
-    movieCam.position.copy(_movieCamFrom).lerp(_movieCamTo, e);
+    const W = m.winnerMesh.position;
+    const cx = W.x, cz = W.z, cy = W.y + m.wCenterDY;   // 勝者の中心（注視点の終点）
+    // 終点の距離：縦（全身の高さ）と横（横幅）の両方が余白つきで入る距離
+    const tanV = Math.tan(movieCam.fov * Math.PI / 360);
+    const fitDist = Math.max((m.wFitH / 2) / tanV, m.wFitR / (tanV * movieCam.aspect)) * MOVIE_FIT_MARGIN;
+    // 始点オフセット（3カメ位置 − 勝者中心）：方位≒0（+Z側）、高度≒19°
+    const sx = 0 - cx, sy = 3.6 - cy, sz = 4.4 - cz;
+    const r0 = Math.hypot(sx, sy, sz);
+    const az0 = Math.atan2(sx, sz);
+    const el0 = Math.asin(sy / r0);
+    const az = az0 + Math.PI * e;                                        // +X側を通って背後へ半周
+    const el = el0 + (0.21 - el0) * e + Math.sin(Math.PI * e) * 0.28;    // 終点≒12°、途中は上へ膨らむ
+    const r  = r0 + (fitDist - r0) * e + Math.sin(Math.PI * e) * 0.5;    // 距離もわずかに膨らませる
+    movieCam.position.set(
+      cx + r * Math.cos(el) * Math.sin(az),
+      cy + r * Math.sin(el),
+      cz + r * Math.cos(el) * Math.cos(az));
+    // 注視点は3カメの狙い（0, 0.95, -0.5）から勝者の中心へ寄せる
     _movieCamFrom.set(0, 0.95, -0.5);
-    _movieCamTo.set(wx, 1.0, wz);
-    _movieTarget.copy(_movieCamFrom).lerp(_movieCamTo, e);
+    _movieTarget.copy(_movieCamFrom).lerp(_movieCamTo.set(cx, cy, cz), e);
   }
   if (m.shakeT > 0){
     const k = Math.max(0, m.shakeT / m.shakeDur) * m.shakeAmp;
