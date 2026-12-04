@@ -1613,8 +1613,8 @@ function startFinish(win, winnerJ, loserJ, winnerBoost, loserBoost){
   };
   if (prm.shake > 0) addShake(prm.shake, 0.45);
   // ブースト決着は盤面内シーケンスではなく再現ムービー（v24）へ差し替える。
-  // 盤面側の敗者は動かさず、ムービー終了時に completeFinish が従来どおり
-  // 倒れた最終姿勢を盤面へ適用して結果カードを出す
+  // 盤面側の敗者は動かさず、ムービー終了時に completeFinish が結果カードを出す。
+  // v26：ムービー決着の結果表示は盤面に戻らず、ズームした勝者のムービー画面のまま
   finishSeq.movie = finishRoute(pattern) === 'movie';
   if (finishSeq.movie){
     finishSeq.prm = { ...prm, dur: MOVIE_DUR };
@@ -1689,13 +1689,16 @@ function updateFinish(dt){
   if (s.t >= prm.dur) completeFinish();
 }
 
-/* 演出を終えて結果カードを出す。スキップ時も倒れた最終姿勢で止める */
+/* 演出を終えて結果カードを出す。スキップ時も倒れた最終姿勢で止める。
+   ムービー決着（v26）では盤面に戻らず、ムービー側を「勝者ズームの最終状態」に
+   固定して、その上に結果カードを出す（復帰は startBattle / stopDemo の clearMovie） */
 function completeFinish(){
   const s = finishSeq;
   if (!s || s.done) return;
   if (s.fallStart < 0) s.fallStart = s.t - 0.5;   // 倒れ切っていない場合は最終姿勢を即適用する
   s.done = true;
   applyFinishPose(s, 0);
+  if (s.movie) setupMovieResultHold();
   endBattle(s.win, 'finish', 0);
 }
 function skipFinish(){
@@ -1753,8 +1756,10 @@ function poseFinishCamera(){
    v25：ステージは専用の円盤ではなく、プレイ中とまったく同じすり鉢アリーナ
    （buildArena をバトルと共用し、背景色・照明もバトルに揃えた）。
    敗者は倒れず、3カメの接触で場外まで吹き飛ばされる。
+   v26：3カメを高くして吹き飛びがカメラにめり込まないようにし、結果表示は
+   盤面に戻らず勝者ズームのまま保持する（setupMovieResultHold / updateMovieHold）。
    ムービー中も finishSeq は生きており、終了／スキップ時は completeFinish が
-   従来どおり盤面の敗者に倒れた最終姿勢を適用して結果カードを出す。
+   結果カードを出す。
    敗者がプレイヤー側でも同じコード（勝者・敗者の役割ベース）で鏡像になる */
 
 const MOVIE_DUR = 3.4;                              // ムービー全体の長さ（秒）
@@ -1762,7 +1767,10 @@ const MOVIE_SEG_DURS = [0.65, 0.65, 1.30, 0.80];    // 真上／真横／真後�
 /* ムービーでもコマをすり鉢に乗せる設置高さ（盤面の syncFighters と同じ +0.07） */
 const movieGroundY = (x, z) => bowlY(Math.min(Math.hypot(x, z), ARENA_R)) + 0.07;
 /* 3カメの場外吹き飛びの初速と重力。勝者から離れる向き（+Z）に放物線を描き、
-   カメラ（z=4.15）の頭上を抜け、リム上端（1.86）を越えて場外へ落ちる数値 */
+   リム上端（1.86）を越えて場外へ落ちる数値。
+   v26：横成分（+X）を持たせ、高くした3カメ（0, 3.6, 4.4）の右下を抜ける。
+   敗者中心との最小距離は数値検証で 2.15（バウンディング半径1.3＋余裕） */
+const MOVIE_FLY_VX = 2.5;    // 横成分（カメラの脇を抜けるため）
 const MOVIE_FLY_VZ = 9.0;    // 水平初速
 const MOVIE_FLY_VY = 6.8;    // 上向き初速
 const MOVIE_FLY_G  = 9.5;    // 重力
@@ -1985,6 +1993,7 @@ function setupMovie(s){
     impactDone: false, freeze: 0, flight: null,
     loserSlide: 0, loserSpinRate: 18,
     shakeAmp: 0, shakeT: 0, shakeDur: 0.2,
+    hold: false,   // 結果表示中もズーム画面を保持するか（v26）
   };
   setupMovieSeg(0);
 }
@@ -2078,7 +2087,7 @@ function updateMovie(dt){
     } else {
       // 敗者は倒れず、場外まで吹き飛ばされる（v25）。発射の瞬間にもう一段バースト
       if (!m.flight){
-        m.flight = { vx: 0, vy: MOVIE_FLY_VY, vz: MOVIE_FLY_VZ, tumble: 0 };
+        m.flight = { vx: MOVIE_FLY_VX, vy: MOVIE_FLY_VY, vz: MOVIE_FLY_VZ, tumble: 0 };
         spawnMovieBurst(L.position.x, L.position.y + 0.7, L.position.z, m.burstColor);
         spawnMovieSparks(L.position.x, L.position.y + 0.7, L.position.z, 30);
       }
@@ -2092,6 +2101,32 @@ function updateMovie(dt){
   updateMovieVortex(dt, vortexActive, W.position.x, W.position.y, W.position.z, m.vortexRgb);
   updateMovieFX(dt);
   if (m.t >= MOVIE_DUR) completeFinish();
+}
+
+/* ムービー終了／スキップ時の結果表示の保持（v26）。
+   ムービー画面を「seg2で接触した位置にいる勝者へのズーム完了」の状態に固定し、
+   結果カードはその上に重ねる。敗者は場外へ飛んで消えたものとして隠す
+   （スキップ時は吹き飛び途中でも同じ最終状態へジャンプする）。
+   保持の解除は次戦の startBattle / stopDemo が呼ぶ clearMovie に任せる */
+function setupMovieResultHold(){
+  const m = movieState;
+  if (!m) return;
+  m.hold = true;
+  const wz = 0.55 - (m.wRad + m.lRad);   // seg2 で勝者が接触した位置
+  m.winnerMesh.position.set(0, movieGroundY(0, wz), wz);
+  m.winnerMesh.quaternion.identity();
+  m.loserMesh.visible = false;
+  m.flight = null;
+  m.seg = 3;
+  m.segT = MOVIE_SEG_DURS[3];   // ズームのイージングを完了位置（u=1）に固定
+}
+
+/* 結果表示の保持中：勝者はその場で回り続け、残ったエフェクトは自然に消える */
+function updateMovieHold(dt){
+  const m = movieState;
+  if (!m || !m.hold) return;
+  m.winnerMesh.userData.spinG.rotation.y += m.wSpinDir * 15 * dt;
+  updateMovieFX(dt);
 }
 
 const _movieTarget = new THREE.Vector3();
@@ -2116,15 +2151,17 @@ function poseMovieCamera(){
     movieCam.position.set(0.4, 2.3, 5.6);
     _movieTarget.set(0, 0.85, 0);
   } else if (m.seg === 2){
-    // 3カメ：敗者の真後ろ（カメラ→敗者→勝者の一直線）から
-    movieCam.position.set(0, 1.65, 4.15);
+    // 3カメ：敗者の真後ろ（カメラ→敗者→勝者の一直線）から。
+    // v26：吹き飛ぶ敗者がカメラにめり込んだため、高め・引き気味（y=3.6）に
+    // 変え、少し見下ろす画角にした。敗者は横成分つきでカメラの右下を抜ける
+    movieCam.position.set(0, 3.6, 4.4);
     _movieTarget.set(0, 0.95, -0.5);
   } else {
-    // フィニッシュ：倒れた敗者を背に、回り続ける勝者へ寄ってズーム
+    // フィニッシュ：場外へ消えた敗者を背に、回り続ける勝者へ寄ってズーム
     const u = Math.min(1, m.segT / MOVIE_SEG_DURS[3]);
     const e = u * u * (3 - 2 * u);
     const wx = m.winnerMesh.position.x, wz = m.winnerMesh.position.z;
-    _movieCamFrom.set(0, 1.65, 4.15);
+    _movieCamFrom.set(0, 3.6, 4.4);
     _movieCamTo.set(wx + 1.5, 1.35, wz + 2.3);
     movieCam.position.copy(_movieCamFrom).lerp(_movieCamTo, e);
     _movieCamFrom.set(0, 0.95, -0.5);
@@ -3040,6 +3077,8 @@ function animate(){
       if (finishSeq && finishSeq.movie) updateMovie(dt);
       else updateFinish(dt);
     }
+    // ムービー決着の結果表示中は、ズームした勝者のムービー画面を保持し続ける（v26）
+    if (phase === 'done' && movieState && movieState.hold) updateMovieHold(dt);
     const syncDt = (phase === 'finish' && finishSeq)
       ? bdt * (1 - 0.65 * Math.min(1, finishSeq.t / finishSeq.prm.dur)) : bdt;
     syncFighters(syncDt, t);
@@ -3048,8 +3087,9 @@ function animate(){
     updateTimingUI();
     // カメラ：通常はフィット位置を基準に、シェイクの残り時間に応じてランダムにずらす。
     // 決着演出中はパターンごとのカメラワーク（カット／寄り）が位置と注視点を持つ。
-    // ムービー中は盤面ではなくムービーシーンを描く（結果表示後は盤面に戻る）
-    if (phase === 'finish' && finishSeq && finishSeq.movie){
+    // ムービー中と、その結果表示中（ズーム保持・v26）はムービーシーンを描く
+    if ((phase === 'finish' && finishSeq && finishSeq.movie) ||
+        (phase === 'done' && movieState && movieState.hold)){
       poseMovieCamera();
       renderer.render(movieScene, movieCam);
     } else {
