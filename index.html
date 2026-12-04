@@ -11,6 +11,8 @@
     --accent-dark:#a8561c;
     --panel:rgba(255,250,238,.96);
     --line:#d8c49a;
+    --wood-img:none;   /* 起動時にJSが木目テクスチャ（data URL）を流し込む */
+    --cork-img:none;   /* 起動時にJSがコルクテクスチャ（data URL）を流し込む */
   }
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent;
      user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
@@ -32,36 +34,54 @@
     background:radial-gradient(ellipse at center, rgba(255,246,225,0) 40%, rgba(84,50,16,.28) 100%); }
   #screen-title h1{ font-size:clamp(34px,9vw,54px); margin:0 0 28px; letter-spacing:.04em;
     color:#6e4520; text-shadow:0 2px 0 #fff3d6, 0 4px 14px rgba(110,69,32,.35); }
+  /* ボタンは現行色を保ち、枠だけ木目にする（border-box層に木目、内側は従来色） */
   .btn{
-    font:inherit; font-weight:700; font-size:19px; color:#fff; background:var(--accent);
-    border:none; border-radius:999px; padding:15px 40px; cursor:pointer;
+    font:inherit; font-weight:700; font-size:19px; color:#fff;
+    border:2px solid transparent; border-radius:999px; padding:15px 40px; cursor:pointer;
+    background:linear-gradient(var(--accent),var(--accent)) padding-box,
+      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
+    background-size:auto, 256px 256px, auto;
     box-shadow:0 4px 0 var(--accent-dark), 0 8px 18px rgba(110,69,32,.3);
   }
   .btn:active{ transform:translateY(3px); box-shadow:0 1px 0 var(--accent-dark); }
-  .btn.sub{ background:#fffdf6; color:var(--ink); border:2px solid var(--accent);
-    box-shadow:0 4px 0 #d8c49a; font-size:16px; padding:12px 26px; }
+  .btn.sub{ color:var(--ink); font-size:16px; padding:12px 26px;
+    background:linear-gradient(#fffdf6,#fffdf6) padding-box,
+      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
+    background-size:auto, 256px 256px, auto;
+    box-shadow:0 4px 0 #d8c49a; }
   #screen-title .btn.sub{ margin-top:14px; }
 
   /* ---------- 組み立て ---------- */
   #build-preview-space{ flex:1 1 auto; min-height:0; position:relative; }
+  /* 組み立てパネル：木枠＋内側はコルク薄地（生成りを薄く重ねて文字の読みやすさを保つ） */
   #build-panel{
-    background:var(--panel); border-radius:22px 22px 0 0;
+    border:3px solid transparent; border-bottom:none; border-radius:22px 22px 0 0;
+    background:linear-gradient(rgba(255,250,238,.90),rgba(255,250,238,.90)) padding-box,
+      var(--cork-img) padding-box,
+      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
+    background-size:auto, 256px 256px, 256px 256px, auto;
     padding:10px 16px calc(14px + env(safe-area-inset-bottom));
     box-shadow:0 -6px 24px rgba(110,69,32,.18); max-height:54%; overflow-y:auto;
   }
   .group-label{ font-size:12px; font-weight:700; color:#9a7748; margin:10px 0 5px; letter-spacing:.08em; }
   .num-input{ font:inherit; font-size:14px; padding:8px 12px; width:110px; border-radius:999px;
     background:#fffdf6; color:var(--ink); border:2px solid var(--line); }
-  .chips{ display:flex; gap:8px; flex-wrap:wrap; }
+  /* 選択チップは折り返さず1行に均等割り：各チップが flex:1 で行幅いっぱいに広がる */
+  .chips{ display:flex; gap:8px; flex-wrap:nowrap; }
   .chip{
-    font:inherit; font-size:14px; padding:8px 14px; border-radius:999px; cursor:pointer;
+    flex:1 1 0; min-width:0; white-space:nowrap; text-align:center;
+    font:inherit; font-size:13px; padding:8px 6px; border-radius:999px; cursor:pointer;
     background:#fffdf6; color:var(--ink); border:2px solid var(--line);
   }
   .chip.sel{ background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
   /* ステータスウィンドウ：プレビューの右横に重ねるパネル */
   #stats-panel{
     position:absolute; top:10px; right:10px; width:42%; max-width:200px;
-    background:rgba(255,250,238,.88); border:1.5px solid var(--line); border-radius:14px;
+    border:3px solid transparent; border-radius:14px;
+    background:linear-gradient(rgba(255,250,238,.86),rgba(255,250,238,.86)) padding-box,
+      var(--cork-img) padding-box,
+      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
+    background-size:auto, 256px 256px, 256px 256px, auto;
     padding:10px 12px; box-shadow:0 4px 14px rgba(110,69,32,.15);
     pointer-events:none;
   }
@@ -77,16 +97,24 @@
   #build-panel .btn{ width:100%; margin-top:12px; }
 
   /* ---------- バトル ---------- */
-  #hud{ padding:calc(10px + env(safe-area-inset-top)) 16px 0; display:flex; flex-direction:column; gap:6px;
+  /* 上部HUD：左右2つの枠パネル（木枠＋内側はコルク薄地）に、名前／HPバー（藍）／
+     BPバー（朱）を収める。両パネルとも同じ配色で統一する */
+  #hud{ padding:calc(10px + env(safe-area-inset-top)) 12px 0; display:flex; gap:10px;
     pointer-events:none; }
-  .hud-row{ display:flex; align-items:center; gap:10px; font-size:13px; font-weight:700;
-    text-shadow:0 1px 0 rgba(255,250,238,.8); }
-  .hud-row .hname{ width:3.4em; }
-  .hud-row .bar{ flex:1; height:12px; background:rgba(255,253,246,.75); border:2px solid var(--line);
-    border-radius:6px; overflow:hidden; }
-  .hud-row .fill{ height:100%; width:100%; transition:width .12s linear; }
-  #spin-player{ background:linear-gradient(90deg,#e8a34c,#cf6f2a); }
-  #spin-cpu{ background:linear-gradient(90deg,#a9c46a,#7a9a4d); }
+  .hud-panel{ flex:1 1 0; min-width:0; border:3px solid transparent;
+    border-radius:12px; padding:7px 10px 9px; box-shadow:0 3px 10px rgba(110,69,32,.18);
+    background:linear-gradient(rgba(255,250,238,.80),rgba(255,250,238,.80)) padding-box,
+      var(--cork-img) padding-box,
+      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
+    background-size:auto, 256px 256px, 256px 256px, auto; }
+  .hud-panel .pname{ font-size:13px; font-weight:800; }
+  .hud-panel .bar-label{ font-size:9px; font-weight:700; color:#9a7748; letter-spacing:.1em; margin:4px 0 2px; }
+  .hud-panel .bar{ height:14px; background:rgba(216,196,154,.35); border:1.5px solid var(--line);
+    border-radius:7px; overflow:hidden; }
+  .hud-panel .bar .fill{ height:100%; width:100%; transition:width .12s linear; }
+  .hud-panel .bar.hp .fill{ background:linear-gradient(90deg,#3d5a8a,#2e4a7a); }
+  .hud-panel .bar.bp{ height:8px; border-radius:5px; }
+  .hud-panel .bar.bp .fill{ background:linear-gradient(90deg,#d8542e,#c0451f); transition:width .1s linear; }
   #power-wrap{ margin-top:auto; padding:14px 18px calc(18px + env(safe-area-inset-bottom));
     display:flex; flex-direction:column; align-items:center; gap:12px; }
   #power-bar-wrap{ width:82%; max-width:340px; height:16px; background:rgba(255,253,246,.8);
@@ -96,19 +124,14 @@
   #launch-btn:disabled{ opacity:.45; box-shadow:none; }
   #launch-btn.boosting{ background:#d23c1e; box-shadow:0 4px 0 #8e2412, 0 8px 18px rgba(110,69,32,.3); }
   #launch-btn.boost-keep{ background:#e86a1e; box-shadow:0 4px 0 #a8561c, 0 8px 18px rgba(110,69,32,.3); }
-  /* ブーストゲージ（画面上部、プレイヤーの体力ゲージの下の細いバー。
-     下部のボタン操作で指に隠れないよう上部に置く）。状態でフィル色を変える：
-     使用中＝赤系、回復中＝くすんだ青灰、クールタイム中（Maxだが待ち）＝金、
-     使用可能＝通常の橙グラデーション */
-  #boost-gauge-wrap, #boost-gauge-wrap-cpu{ flex:1; height:8px; background:rgba(255,253,246,.8);
-    border:2px solid var(--line); border-radius:5px; overflow:hidden; }
-  #boost-row .hname, #boost-row-cpu .hname{ width:44px; font-size:10px; }
-  #boost-gauge-fill, #boost-gauge-fill-cpu{ height:100%; width:100%; background:linear-gradient(90deg,#e8a34c,#cf6f2a);
-    transition:width .1s linear; }
-  #boost-gauge-wrap.using #boost-gauge-fill, #boost-gauge-wrap-cpu.using #boost-gauge-fill-cpu{ background:linear-gradient(90deg,#e86a1e,#d23c1e); }
-  #boost-gauge-wrap.recovering #boost-gauge-fill, #boost-gauge-wrap-cpu.recovering #boost-gauge-fill-cpu{ background:#9db4c0; }
-  #boost-gauge-wrap.cooldown #boost-gauge-fill, #boost-gauge-wrap-cpu.cooldown #boost-gauge-fill-cpu{ background:#c9a227; }
+  /* ブーストゲージ（BPバー）：HUDパネル内、HPバーの下の細いバー。
+     状態でフィル色を変える：使用中＝朱（明滅）、回復中＝くすんだ青灰、
+     クールタイム中（Maxだが待ち）＝淡くくすんだ朱、使用可能＝朱 */
+  #boost-gauge-wrap.using #boost-gauge-fill, #boost-gauge-wrap-cpu.using #boost-gauge-fill-cpu{ background:linear-gradient(90deg,#e86a1e,#d23c1e); animation:bpPulse .45s ease-in-out infinite alternate; }
+  #boost-gauge-wrap.recovering #boost-gauge-fill, #boost-gauge-wrap-cpu.recovering #boost-gauge-fill-cpu{ background:#8fa6b5; }
+  #boost-gauge-wrap.cooldown #boost-gauge-fill, #boost-gauge-wrap-cpu.cooldown #boost-gauge-fill-cpu{ background:#e2ac9d; }
   #boost-gauge-wrap.ready-flash, #boost-gauge-wrap-cpu.ready-flash{ animation:boostReady .7s ease-out; }
+  @keyframes bpPulse{ from{ filter:brightness(1); } to{ filter:brightness(1.3); } }
   @keyframes boostReady{
     0%{ box-shadow:0 0 0 0 rgba(207,111,42,0); }
     30%{ box-shadow:0 0 0 7px rgba(207,111,42,.5); }
@@ -137,7 +160,11 @@
 
   /* ---------- 結果 ---------- */
   #screen-result{ align-items:center; justify-content:center; background:rgba(74,45,18,.35); }
-  #result-card{ background:var(--panel); border-radius:22px; padding:30px 34px; text-align:center;
+  #result-card{ border:4px solid transparent; border-radius:22px; padding:30px 34px; text-align:center;
+    background:linear-gradient(rgba(255,250,238,.86),rgba(255,250,238,.86)) padding-box,
+      var(--cork-img) padding-box,
+      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
+    background-size:auto, 256px 256px, 256px 256px, auto;
     box-shadow:0 12px 32px rgba(60,35,10,.35); max-width:84vw; }
   #result-title{ font-size:38px; font-weight:800; margin:0 0 6px; color:#6e4520; }
   #result-reason{ margin:0 0 22px; font-size:14px; color:#7a5a36; }
@@ -177,10 +204,24 @@
 <!-- バトル -->
 <div id="screen-battle" class="screen">
   <div id="hud">
-    <div class="hud-row"><span class="hname" id="name-player">あなた</span><div class="bar"><div class="fill" id="spin-player"></div></div></div>
-    <div class="hud-row" id="boost-row" style="display:none"><span class="hname">ブースト</span><div id="boost-gauge-wrap"><div id="boost-gauge-fill"></div></div></div>
-    <div class="hud-row"><span class="hname" id="name-cpu">CPU</span><div class="bar"><div class="fill" id="spin-cpu"></div></div></div>
-    <div class="hud-row" id="boost-row-cpu" style="display:none"><span class="hname">ブースト</span><div id="boost-gauge-wrap-cpu"><div id="boost-gauge-fill-cpu"></div></div></div>
+    <div class="hud-panel" id="panel-player">
+      <div class="pname" id="name-player">あなた</div>
+      <div class="bar-label">HP</div>
+      <div class="bar hp"><div class="fill" id="spin-player"></div></div>
+      <div id="boost-row" style="display:none">
+        <div class="bar-label">BP</div>
+        <div class="bar bp" id="boost-gauge-wrap"><div class="fill" id="boost-gauge-fill"></div></div>
+      </div>
+    </div>
+    <div class="hud-panel" id="panel-cpu">
+      <div class="pname" id="name-cpu">CPU</div>
+      <div class="bar-label">HP</div>
+      <div class="bar hp"><div class="fill" id="spin-cpu"></div></div>
+      <div id="boost-row-cpu" style="display:none">
+        <div class="bar-label">BP</div>
+        <div class="bar bp" id="boost-gauge-wrap-cpu"><div class="fill" id="boost-gauge-fill-cpu"></div></div>
+      </div>
+    </div>
   </div>
   <div id="power-wrap">
     <div id="timing-wrap"><div id="timing-ring"></div><div id="clash-msg"></div></div>
@@ -221,13 +262,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
    （yは被せ位置からの高さ）。kind: 'scales'=ウロコ模様 / 'shaggy'=棘・モジャモジャの分厚い帽子 /
    'petal'=花びらのように下に広がる / 'stripes'=縦じま模様。topY はプロファイルの最高点 */
 const PANTS = {
-  uroko:      { name:'ウロコ',       st:{ atk:4, hp:4, spd:4 }, col:0x7a5230, rough:0.95, kind:'scales',  topY:0.45,
+  uroko:      { name:'つぶつぶ',     st:{ atk:4, hp:4, spd:4 }, col:0x7a5230, rough:0.95, kind:'scales',  topY:0.45,
     pts:[[1.00,0.00],[1.10,0.05],[1.14,0.13],[1.06,0.24],[0.88,0.33],[0.60,0.40],[0.28,0.44],[0.001,0.45]] },
-  togetoge:   { name:'トゲトゲ',     st:{ atk:8, hp:2, spd:2 }, col:0x5d4020, rough:1.00, kind:'shaggy',  topY:0.48,
+  togetoge:   { name:'とげとげ',     st:{ atk:8, hp:2, spd:2 }, col:0x5d4020, rough:1.00, kind:'shaggy',  topY:0.48,
     pts:[[1.02,0.00],[1.12,0.06],[1.14,0.16],[1.04,0.28],[0.84,0.38],[0.55,0.44],[0.24,0.47],[0.001,0.48]] },
-  tulip:      { name:'チューリップ', st:{ atk:2, hp:8, spd:2 }, col:0x96502a, rough:0.80, kind:'petal',   topY:0.42,
+  tulip:      { name:'ひらひら',     st:{ atk:2, hp:8, spd:2 }, col:0x96502a, rough:0.80, kind:'petal',   topY:0.42,
     pts:[[1.18,-0.20],[1.10,-0.08],[1.00,0.00],[1.02,0.10],[0.94,0.22],[0.74,0.32],[0.45,0.39],[0.001,0.42]] },
-  shimashima: { name:'シマシマ',     st:{ atk:2, hp:2, spd:8 }, col:0x6e4f2c, rough:0.90, kind:'stripes', topY:0.43,
+  shimashima: { name:'しましま',     st:{ atk:2, hp:2, spd:8 }, col:0x6e4f2c, rough:0.90, kind:'stripes', topY:0.43,
     pts:[[1.00,0.00],[1.08,0.05],[1.10,0.14],[1.00,0.25],[0.82,0.34],[0.55,0.40],[0.001,0.43]] },
 };
 /* 本体は帽子なしの「実」だけの形。nutPts は単位空間（高さ1.40基準）の回転体プロファイル。
@@ -243,8 +284,6 @@ const BODIES = {
   hoso: { name:'細', sx:0.68, sy:1.46, mass:0.80, st:{ atk:3, hp:3, spd:12 },
     nutCol:0xb57a38, nutRough:0.25, capY:1.02, capR:0.92,
     nutPts:[[0.001,0.00],[0.22,0.03],[0.45,0.10],[0.68,0.24],[0.84,0.44],[0.93,0.66],[0.95,0.86],[0.90,1.02],[0.78,1.12],[0.60,1.17]] },
-  kuri: { name:'栗', sx:1.02, sy:0.95, mass:1.05, st:{ atk:8, hp:4, spd:6 },
-    nutCol:0x6e3f1d, huskCol:0x86662c, nutRough:0.35, capY:1.14, capR:0.84, iga:true },
 };
 const OPTIONS = {
   none:  { name:'なし',   mass:1.00, shift:null },
@@ -397,7 +436,7 @@ function stripeTexture(bands, light, dark){
   return tex;
 }
 
-/* チューリップ用：花びらの継ぎ目とグラデーションのテクスチャ。
+/* ひらひら用：花びらの継ぎ目とグラデーションのテクスチャ。
    回転体のvは裾（最初の点）が0側＝キャンバス下側なので、裾ほど色を深くする */
 let _petalTex = null;
 function petalTexture(){
@@ -439,7 +478,6 @@ const NUT_TEX_PARAMS = {
   maru: { base:0.93, streaks:175, streakAlpha:0.09, speckles:380,  speckleAlpha:0.11, mottles:14, mottleAlpha:0.05, seed:3303 },
   futo: { base:0.88, streaks:90,  streakAlpha:0.19, speckles:1250, speckleAlpha:0.22, mottles:42, mottleAlpha:0.13, seed:2202 },
   hoso: { base:0.90, streaks:110, streakAlpha:0.15, speckles:900,  speckleAlpha:0.18, mottles:26, mottleAlpha:0.09, seed:1101 },
-  kuri: { base:0.86, streaks:80,  streakAlpha:0.21, speckles:1450, speckleAlpha:0.26, mottles:46, mottleAlpha:0.15, seed:4404 },
 };
 const _nutTexCache = {};
 function nutTexture(bodyKey){
@@ -483,7 +521,64 @@ function nutTexture(bodyKey){
   return tex;
 }
 
-/* トゲトゲ用：粗さのムラ（roughnessMap／bumpMapに使うグレースケールの斑模様）。
+/* --- UI用の木目・コルクテクスチャ（v30：ナチュラルテーマ） ---
+   外部画像は使わず、3D側と同じ手続き生成（Canvas＋決定的RNG）で作り、
+   CSS変数 --wood-img / --cork-img に流し込む。パネル類では background の
+   レイヤーとして、枠（border-box）に木目、内側（padding-box）にコルク薄地を敷く。
+   どちらも256pxを繰り返し表示するだけなので描画負荷はほぼない */
+function cssTextureURL(size, draw){
+  const cv = document.createElement('canvas');
+  cv.width = size; cv.height = size;
+  draw(cv.getContext('2d'), size);
+  return cv.toDataURL();
+}
+/* 木目：年輪状のうねり（x方向は整数周期の正弦波、y方向の歪みも整数周期にして
+   そのままタイリングできるようにする）＋列ごとの繊維ノイズ */
+function woodTextureURL(){
+  return cssTextureURL(256, (g, S) => {
+    const img = g.createImageData(S, S);
+    const rng = makeRng(777001);
+    const fibre = new Float32Array(S);   // 列ごとの繊維ムラ（縦に伸びる細い筋）
+    for (let x = 0; x < S; x++) fibre[x] = (rng() - 0.5) * 0.18;
+    const dark = [94, 59, 27], light = [183, 128, 68];
+    for (let y = 0; y < S; y++){
+      const warp = Math.sin(y * (Math.PI * 2 * 3 / S)) * 6 + Math.sin(y * (Math.PI * 2 * 11 / S) + 1.7) * 2.5;
+      for (let x = 0; x < S; x++){
+        const ring = Math.sin((x + warp) * (Math.PI * 2 * 7 / S));
+        const t = Math.pow(0.5 + 0.5 * ring, 1.35);
+        const k = Math.min(1, Math.max(0, t + fibre[x] + (rng() - 0.5) * 0.05));
+        const i = (y * S + x) * 4;
+        img.data[i]     = dark[0] + (light[0] - dark[0]) * k;
+        img.data[i + 1] = dark[1] + (light[1] - dark[1]) * k;
+        img.data[i + 2] = dark[2] + (light[2] - dark[2]) * k;
+        img.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  });
+}
+/* コルク：ベージュ地に大小の斑点（細胞の粒）を敷き詰める */
+function corkTextureURL(){
+  return cssTextureURL(256, (g, S) => {
+    const rng = makeRng(555002);
+    g.fillStyle = '#dec79c';
+    g.fillRect(0, 0, S, S);
+    const tones = ['#cda96e', '#c19a58', '#e8d3a3', '#b08248', '#8a6a3c', '#d5ba84'];
+    for (let i = 0; i < 2600; i++){
+      const r = 0.6 + rng() * 3.4;
+      g.fillStyle = tones[(rng() * tones.length) | 0];
+      g.globalAlpha = 0.25 + rng() * 0.5;
+      g.beginPath();
+      g.ellipse(rng() * S, rng() * S, r, r * (0.5 + rng() * 0.7), rng() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  });
+}
+document.documentElement.style.setProperty('--wood-img', `url("${woodTextureURL()}")`);
+document.documentElement.style.setProperty('--cork-img', `url("${corkTextureURL()}")`);
+
+/* とげとげ用：粗さのムラ（roughnessMap／bumpMapに使うグレースケールの斑模様）。
    カラー情報ではないので sRGB にはしない */
 let _noiseTex = null;
 function noiseTexture(){
@@ -578,47 +673,10 @@ function buildTopMesh(sel, side){
   bodyG.position.y = below;
   bodyG.scale.set(body.sx, body.sy, body.sx);
 
-  let nutTopY = 0;   // 実（栗はイガ）の一番高い点。軸の長さの計算に使う
-  if (body.iga){
-    // 栗：下部に実が少し覗き、大部分は棘だらけのイガ（殻）に覆われる
-    const peek = latheFrom([
-      [0.001,0.00],[0.30,0.02],[0.52,0.08],[0.66,0.18],[0.70,0.30],
-    ], nutMat);
-    organicNoise(peek.geometry, sel.body, 0.012);
-    const huskMat = stdMat(body.huskCol, 0.95);
-    const husk = latheFrom([
-      [0.001,0.16],[0.40,0.20],[0.68,0.30],[0.88,0.48],[0.98,0.70],
-      [0.99,0.90],[0.90,1.08],[0.72,1.22],[0.45,1.33],[0.001,1.38],
-    ], huskMat);
-    bodyG.add(peek, husk);
-    // 棘：フィボナッチ球で均等配置（InstancedMeshで1オブジェクトにまとめる）
-    const spikeMat = stdMat(0x74551f, 1.0);
-    const N = 120;
-    const spikes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.035, 0.22, 6), spikeMat, N);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0), center = new THREE.Vector3(0, 0.78, 0);
-    let placed = 0;
-    for (let i = 0; i < N * 3 && placed < N; i++){
-      const yy = 1 - (i / (N * 3 - 1)) * 2;        // 1 → -1
-      if (yy < -0.45 || yy > 0.10) continue;       // 下部（実が覗く部分）と上部（パンツを被せる部分）には生やさない
-      const rr = Math.sqrt(Math.max(0, 1 - yy * yy));
-      const th = i * 2.399963;                     // 黄金角
-      const dir = new THREE.Vector3(Math.cos(th) * rr, yy, Math.sin(th) * rr);
-      const pos = new THREE.Vector3(dir.x * 0.97, center.y + dir.y * 0.60, dir.z * 0.97);
-      q.setFromUnitVectors(up, pos.clone().sub(center).normalize());
-      m4.compose(pos, q, new THREE.Vector3(1, 1, 1));
-      spikes.setMatrixAt(placed++, m4);
-    }
-    spikes.count = placed;
-    spikes.castShadow = true;
-    bodyG.add(spikes);
-    nutTopY = 1.38;
-  } else {
-    const nut = latheFrom(body.nutPts, nutMat);
-    organicNoise(nut.geometry, sel.body, 0.014);
-    bodyG.add(nut);
-    nutTopY = Math.max(...body.nutPts.map(p => p[1]));
-  }
+  const nut = latheFrom(body.nutPts, nutMat);
+  organicNoise(nut.geometry, sel.body, 0.014);
+  bodyG.add(nut);
+  const nutTopY = Math.max(...body.nutPts.map(p => p[1]));   // 実の一番高い点。軸の長さの計算に使う
 
   // パンツ（帽子）：実の幅（capR）に合わせて被せるので、どの組み合わせでも幅が合う
   const capG = new THREE.Group();
@@ -626,25 +684,25 @@ function buildTopMesh(sel, side){
   capG.scale.set(body.capR, 1, body.capR);
   capG.add(latheFrom(pants.pts, capMat));
   if (pants.kind === 'scales'){
-    // ウロコ：帽子にウロコ模様（鱗1枚ごとの陰影＋凹凸）
+    // つぶつぶ：帽子にウロコ模様（鱗1枚ごとの陰影＋凹凸）
     const tex = scaleTexture();
     capMat.map = tex;
     capMat.bumpMap = tex;
     capMat.bumpScale = 0.25;
   } else if (pants.kind === 'stripes'){
-    // シマシマ：縦じま模様（縞の濃淡と乱れ＋凹凸）
+    // しましま：縦じま模様（縞の濃淡と乱れ＋凹凸）
     const tex = stripeTexture(18, '#efefef', '#bcbcbc');
     capMat.map = tex;
     capMat.bumpMap = tex;
     capMat.bumpScale = 0.15;
   } else if (pants.kind === 'petal'){
-    // チューリップ：花びらの継ぎ目とグラデーション
+    // ひらひら：花びらの継ぎ目とグラデーション
     const tex = petalTexture();
     capMat.map = tex;
     capMat.bumpMap = tex;
     capMat.bumpScale = 0.1;
   } else if (pants.kind === 'shaggy'){
-    // トゲトゲ：粗さのムラ（斑模様を roughness と凹凸に使う）
+    // とげとげ：粗さのムラ（斑模様を roughness と凹凸に使う）
     const ntex = noiseTexture();
     capMat.roughnessMap = ntex;
     capMat.bumpMap = ntex;
@@ -758,7 +816,7 @@ function buildTopMesh(sel, side){
   shaft.castShadow = true;
   spinG.add(shaft);
 
-  // 瀕死サイン用：本体の全マテリアル（実・帽子・イガの棘・トゲトゲの棘など）と元の色を覚えておく
+  // 瀕死サイン用：本体の全マテリアル（実・帽子・とげとげの棘など）と元の色を覚えておく
   root.userData.blink = blink;
   root.userData.spinG = spinG;
   return root;
@@ -852,8 +910,8 @@ const BOOST_FADE = 1.0;     // 発動が切れた後、通常速度へ戻るま�
 const BOOST_DMG = 2;        // ブースト発動中にジャストの勝敗がついたときのダメージ倍率（発動中ずっと有効）
 const BOOST_GAUGE_MAX = 5.0;   // ブーストゲージの容量（発動で全消費する）
 const BOOST_DURATION = BOOST_GAUGE_MAX;  // ブーストの発動時間（固定・プレイヤーは調整できない）。発動でゲージ全消費なので容量と同じ5秒
-const BOOST_RECOVER_RATE = 1.5;  // ゲージ回復の遅さ（減った分のこの倍の時間をかけて戻る）
-const BOOST_COOLDOWN = 1.0;    // ゲージがMaxに戻ってから再使用できるまでの秒数
+const BOOST_RECOVER_RATE = 0.75;  // ゲージ回復の遅さ（減った分のこの倍の時間をかけて戻る）。v30: 1.5→0.75に半減（全消費で3.75秒）
+const BOOST_COOLDOWN = 0.5;    // ゲージがMaxに戻ってから再使用できるまでの秒数。v30: 1.0→0.5に半減
 const BOOST_PULL = 6.0;        // ブースト中の引き寄せ加速度の係数（相手方向）。v29: 実際の加速度は BOOST_PULL × (倍率-1)（正規化なし）。倍率30で 174、テンション最大4.0や序盤ブースト1.5よりはるかに強い
 /* スタート方式：時計の文字盤の位置から、目標の時計位置へ真っ直ぐ発射する直進ダッシュ。
    プレイヤーは7時→11時（左側を上がる）、CPUは1時→5時（右側を下がる）で、
@@ -1400,6 +1458,8 @@ const spinBarP   = document.getElementById('spin-player');
 const spinBarC   = document.getElementById('spin-cpu');
 const nameP      = document.getElementById('name-player');
 const nameC      = document.getElementById('name-cpu');
+const panelP     = document.getElementById('panel-player');
+const panelC     = document.getElementById('panel-cpu');
 const powerBarWrap = document.getElementById('power-bar-wrap');
 const boostGaugeWrap = document.getElementById('boost-gauge-wrap');
 const boostGaugeFill = document.getElementById('boost-gauge-fill');
@@ -1997,7 +2057,7 @@ function setupMovie(s){
   const loserMesh  = buildTopMesh(L.sel, wSide === 'player' ? 'cpu' : 'player');
   movieScene.add(winnerMesh);
   movieScene.add(loserMesh);
-  // 勝者の全身寸法（帽子・へた・軸の先、トゲトゲの棘まで）を実測しておく。
+  // 勝者の全身寸法（帽子・へた・軸の先、とげとげの棘まで）を実測しておく。
   // フィニッシュ終点のカメラ距離を「全身＋余白」に合わせる計算に使う（v27）
   winnerMesh.updateMatrixWorld(true);
   const wBox = new THREE.Box3().setFromObject(winnerMesh);
@@ -2659,8 +2719,8 @@ function stepBattle(dt){
 /* --- 瀕死サイン（本体とゲージの赤色点滅） --- */
 const DYING_RED = new THREE.Color(0xe0331e);
 const DYING_PERIOD = 0.4;   // 点滅の周期（秒）
-const GAUGE_P = 'linear-gradient(90deg,#e8a34c,#cf6f2a)';
-const GAUGE_C = 'linear-gradient(90deg,#a9c46a,#7a9a4d)';
+const GAUGE_P = 'linear-gradient(90deg,#3d5a8a,#2e4a7a)';   // HPバーは両者とも藍
+const GAUGE_C = 'linear-gradient(90deg,#3d5a8a,#2e4a7a)';
 const GAUGE_RED_ON  = 'linear-gradient(90deg,#f0563f,#d42a16)';
 const GAUGE_RED_OFF = 'linear-gradient(90deg,#93382c,#701a10)';
 
@@ -2714,6 +2774,10 @@ function syncFighters(dt, t){
   // 瀕死サイン：そのコマ側のゲージも赤く点滅させる
   spinBarP.style.background = fighters.player.dying ? (blinkOn ? GAUGE_RED_ON : GAUGE_RED_OFF) : GAUGE_P;
   spinBarC.style.background = fighters.cpu.dying ? (blinkOn ? GAUGE_RED_ON : GAUGE_RED_OFF) : GAUGE_C;
+  // 瀕死時はスピン残量0でフィル自体が見えないため、HUDパネルの外側にも同じ周期で
+  // 赤いリング（box-shadow）を点滅させる。枠は木目背景なので borderColor では見えない
+  panelP.style.boxShadow = fighters.player.dying ? `0 0 0 3px ${blinkOn ? '#e0331e' : '#8e2412'}, 0 3px 10px rgba(110,69,32,.18)` : '';
+  panelC.style.boxShadow = fighters.cpu.dying ? `0 0 0 3px ${blinkOn ? '#e0331e' : '#8e2412'}, 0 3px 10px rgba(110,69,32,.18)` : '';
 }
 
 /* --- 発射操作（長押し） --- */
@@ -2783,7 +2847,7 @@ function boostDmgActive(){ return boostActiveOf(boostP); }   // プレイヤー�
 /* --- ブーストゲージの消費・回復・クールタイム（状態ごと） ---
    発動するとゲージは全消費扱い：発動中は残り発動時間に連動して5秒分が減っていき、
    切れた時点で0になる。回復は発動が切れてから進み、全消費なので
-   BOOST_GAUGE_MAX × BOOST_RECOVER_RATE 秒（7.5秒）で全回復する。
+   BOOST_GAUGE_MAX × BOOST_RECOVER_RATE 秒（3.75秒）で全回復する。
    ゲージがMaxに戻ってから BOOST_COOLDOWN 秒経つまで再使用できない */
 function updateBoostState(bs, dt, wrapEl){
   if (nowS() < bs.endT){
@@ -2966,8 +3030,8 @@ function updateBoostRowUI(bs, rowEl, wrapEl, fillEl){
 }
 function updateBoostGaugeUI(){
   const show = phase === 'fight';
-  boostRow.style.display = show ? 'flex' : 'none';
-  boostRowC.style.display = show ? 'flex' : 'none';
+  boostRow.style.display = show ? 'block' : 'none';
+  boostRowC.style.display = show ? 'block' : 'none';
   if (!show) return;
   updateBoostRowUI(boostP, boostRow, boostGaugeWrap, boostGaugeFill);
   updateBoostRowUI(boostC, boostRowC, boostGaugeWrapC, boostGaugeFillC);
