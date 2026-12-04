@@ -12,7 +12,8 @@
     --panel:rgba(255,250,238,.96);
     --line:#d8c49a;
     --wood-img:none;   /* 起動時にJSが木目テクスチャ（data URL）を流し込む */
-    --cork-img:none;   /* 起動時にJSがコルクテクスチャ（data URL）を流し込む */
+    --cork-img:none;   /* 起動時にJSがコルクテクスチャ（data URL）を流し込む。v31では写真の下に敷くフォールバック */
+    --cork-photo:url('cork.jpg');  /* v31: 実物のコルク写真（同梱ファイル）。読み込めなければ下の --cork-img がそのまま見える */
   }
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent;
      user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
@@ -34,32 +35,34 @@
     background:radial-gradient(ellipse at center, rgba(255,246,225,0) 40%, rgba(84,50,16,.28) 100%); }
   #screen-title h1{ font-size:clamp(34px,9vw,54px); margin:0 0 28px; letter-spacing:.04em;
     color:#6e4520; text-shadow:0 2px 0 #fff3d6, 0 4px 14px rgba(110,69,32,.35); }
-  /* ボタンは現行色を保ち、枠だけ木目にする（border-box層に木目、内側は従来色） */
+  /* ボタン（v31）: コルク／木目テーマに合わせ、地はベージュで縁取る。
+     メイン操作（.btn）は朱の太枠＋朱系の濃い文字で目立たせ、
+     サブ（.btn.sub）はこげ茶の細枠＋こげ茶文字にする */
   .btn{
-    font:inherit; font-weight:700; font-size:19px; color:#fff;
-    border:2px solid transparent; border-radius:999px; padding:15px 40px; cursor:pointer;
-    background:linear-gradient(var(--accent),var(--accent)) padding-box,
-      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
-    background-size:auto, 256px 256px, auto;
-    box-shadow:0 4px 0 var(--accent-dark), 0 8px 18px rgba(110,69,32,.3);
+    font:inherit; font-weight:700; font-size:19px; color:#a03414;
+    border:3px solid #c0451f; border-radius:999px; padding:15px 40px; cursor:pointer;
+    background:linear-gradient(#f5e7c6,#eedcae);
+    box-shadow:0 4px 0 #c8a165, 0 8px 18px rgba(110,69,32,.3);
   }
-  .btn:active{ transform:translateY(3px); box-shadow:0 1px 0 var(--accent-dark); }
-  .btn.sub{ color:var(--ink); font-size:16px; padding:12px 26px;
-    background:linear-gradient(#fffdf6,#fffdf6) padding-box,
-      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
-    background-size:auto, 256px 256px, auto;
-    box-shadow:0 4px 0 #d8c49a; }
+  .btn:active{ transform:translateY(3px); box-shadow:0 1px 0 #c8a165; }
+  .btn.sub{ color:#5e3b1b; font-size:16px; padding:12px 26px;
+    border:2px solid #5e3b1b;
+    background:linear-gradient(#f8eed6,#f3e5c4);
+    box-shadow:0 4px 0 #cbb27f; }
   #screen-title .btn.sub{ margin-top:14px; }
 
   /* ---------- 組み立て ---------- */
   #build-preview-space{ flex:1 1 auto; min-height:0; position:relative; }
-  /* 組み立てパネル：木枠＋内側はコルク薄地（生成りを薄く重ねて文字の読みやすさを保つ） */
+  /* 組み立てパネル：木枠＋内側はコルク写真（v31。下に手続き生成コルクを敷き、
+     生成りを薄く重ねて文字の読みやすさを保つ） */
   #build-panel{
     border:3px solid transparent; border-bottom:none; border-radius:22px 22px 0 0;
     background:linear-gradient(rgba(255,250,238,.90),rgba(255,250,238,.90)) padding-box,
+      var(--cork-photo) padding-box,
       var(--cork-img) padding-box,
       var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
-    background-size:auto, 256px 256px, 256px 256px, auto;
+    background-size:auto, cover, 256px 256px, 256px 256px, auto;
+    background-position:0 0, center, 0 0, 0 0, 0 0;
     padding:10px 16px calc(14px + env(safe-area-inset-bottom));
     box-shadow:0 -6px 24px rgba(110,69,32,.18); max-height:54%; overflow-y:auto;
   }
@@ -79,9 +82,11 @@
     position:absolute; top:10px; right:10px; width:42%; max-width:200px;
     border:3px solid transparent; border-radius:14px;
     background:linear-gradient(rgba(255,250,238,.86),rgba(255,250,238,.86)) padding-box,
+      var(--cork-photo) padding-box,
       var(--cork-img) padding-box,
       var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
-    background-size:auto, 256px 256px, 256px 256px, auto;
+    background-size:auto, cover, 256px 256px, 256px 256px, auto;
+    background-position:0 0, center, 0 0, 0 0, 0 0;
     padding:10px 12px; box-shadow:0 4px 14px rgba(110,69,32,.15);
     pointer-events:none;
   }
@@ -97,16 +102,18 @@
   #build-panel .btn{ width:100%; margin-top:12px; }
 
   /* ---------- バトル ---------- */
-  /* 上部HUD：左右2つの枠パネル（木枠＋内側はコルク薄地）に、名前／HPバー（藍）／
+  /* 上部HUD：左右2つの枠パネル（木枠＋内側はコルク写真）に、名前／HPバー（藍）／
      BPバー（朱）を収める。両パネルとも同じ配色で統一する */
   #hud{ padding:calc(10px + env(safe-area-inset-top)) 12px 0; display:flex; gap:10px;
     pointer-events:none; }
   .hud-panel{ flex:1 1 0; min-width:0; border:3px solid transparent;
     border-radius:12px; padding:7px 10px 9px; box-shadow:0 3px 10px rgba(110,69,32,.18);
     background:linear-gradient(rgba(255,250,238,.80),rgba(255,250,238,.80)) padding-box,
+      var(--cork-photo) padding-box,
       var(--cork-img) padding-box,
       var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
-    background-size:auto, 256px 256px, 256px 256px, auto; }
+    background-size:auto, cover, 256px 256px, 256px 256px, auto;
+    background-position:0 0, center, 0 0, 0 0, 0 0; }
   .hud-panel .pname{ font-size:13px; font-weight:800; }
   .hud-panel .bar-label{ font-size:9px; font-weight:700; color:#9a7748; letter-spacing:.1em; margin:4px 0 2px; }
   .hud-panel .bar{ height:14px; background:rgba(216,196,154,.35); border:1.5px solid var(--line);
@@ -122,8 +129,8 @@
   #power-fill{ height:100%; width:0%; background:linear-gradient(90deg,#e8a34c,#d23c1e); }
   #launch-btn{ touch-action:none; user-select:none; -webkit-user-select:none; }
   #launch-btn:disabled{ opacity:.45; box-shadow:none; }
-  #launch-btn.boosting{ background:#d23c1e; box-shadow:0 4px 0 #8e2412, 0 8px 18px rgba(110,69,32,.3); }
-  #launch-btn.boost-keep{ background:#e86a1e; box-shadow:0 4px 0 #a8561c, 0 8px 18px rgba(110,69,32,.3); }
+  #launch-btn.boosting{ background:#d23c1e; color:#fff3d6; box-shadow:0 4px 0 #8e2412, 0 8px 18px rgba(110,69,32,.3); }
+  #launch-btn.boost-keep{ background:#e86a1e; color:#fff3d6; box-shadow:0 4px 0 #a8561c, 0 8px 18px rgba(110,69,32,.3); }
   /* ブーストゲージ（BPバー）：HUDパネル内、HPバーの下の細いバー。
      状態でフィル色を変える：使用中＝朱（明滅）、回復中＝くすんだ青灰、
      クールタイム中（Maxだが待ち）＝淡くくすんだ朱、使用可能＝朱 */
@@ -162,9 +169,11 @@
   #screen-result{ align-items:center; justify-content:center; background:rgba(74,45,18,.35); }
   #result-card{ border:4px solid transparent; border-radius:22px; padding:30px 34px; text-align:center;
     background:linear-gradient(rgba(255,250,238,.86),rgba(255,250,238,.86)) padding-box,
+      var(--cork-photo) padding-box,
       var(--cork-img) padding-box,
       var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
-    background-size:auto, 256px 256px, 256px 256px, auto;
+    background-size:auto, cover, 256px 256px, 256px 256px, auto;
+    background-position:0 0, center, 0 0, 0 0, 0 0;
     box-shadow:0 12px 32px rgba(60,35,10,.35); max-width:84vw; }
   #result-title{ font-size:38px; font-weight:800; margin:0 0 6px; color:#6e4520; }
   #result-reason{ margin:0 0 22px; font-size:14px; color:#7a5a36; }
@@ -524,8 +533,11 @@ function nutTexture(bodyKey){
 /* --- UI用の木目・コルクテクスチャ（v30：ナチュラルテーマ） ---
    外部画像は使わず、3D側と同じ手続き生成（Canvas＋決定的RNG）で作り、
    CSS変数 --wood-img / --cork-img に流し込む。パネル類では background の
-   レイヤーとして、枠（border-box）に木目、内側（padding-box）にコルク薄地を敷く。
-   どちらも256pxを繰り返し表示するだけなので描画負荷はほぼない */
+   レイヤーとして、枠（border-box）に木目、内側（padding-box）にコルクを敷く。
+   どちらも256pxを繰り返し表示するだけなので描画負荷はほぼない。
+   v31：内側のコルクは実物の写真（--cork-photo = cork.jpg）が主役になり、
+   この手続き生成コルクは写真が読み込めなかった場合のフォールバックとして
+   写真レイヤーの下に敷かれる */
 function cssTextureURL(size, draw){
   const cv = document.createElement('canvas');
   cv.width = size; cv.height = size;
@@ -1612,7 +1624,8 @@ function endBattle(win, reason, delayMs = 700){
 /* ================= 決着演出（v22） =================
    決着が決まった瞬間に即結果を出さず、決着パターンに応じた1.6〜2.0秒の
    演出シーケンス（phase = 'finish'）を挟んでから結果カードを出す。
-   演出中のタップは結果表示へのスキップとして扱い、ジャスト判定には使わない。
+   演出中のタップは無視する（v31でタップスキップを廃止し、演出は必ず最後まで再生される。
+   ジャスト判定にも使わない）。
    敗者は全パターン共通で最後に横倒しになり、結果カードの下でも倒れたままになる */
 
 /* 決着パターンの選択（純粋関数）。
@@ -1750,7 +1763,7 @@ function updateFinish(dt){
   if (s.t >= prm.dur) completeFinish();
 }
 
-/* 演出を終えて結果カードを出す。スキップ時も倒れた最終姿勢で止める。
+/* 演出を終えて結果カードを出す。倒れ切っていない場合は最終姿勢を即適用して止める。
    ムービー決着（v26）では盤面に戻らず、ムービー側を「勝者ズームの最終状態」に
    固定して、その上に結果カードを出す（復帰は startBattle / stopDemo の clearMovie） */
 function completeFinish(){
@@ -1762,10 +1775,6 @@ function completeFinish(){
   if (s.movie) setupMovieResultHold();
   endBattle(s.win, 'finish', 0);
 }
-function skipFinish(){
-  if (phase === 'finish') completeFinish();
-}
-
 /* 決着演出中のカメラ。cuts パターンは 寄り→引き（通常）→真上 の3カメ切り替え、
    pushIn パターンは敗者へゆっくり寄る。それ以外は通常カメラのまま */
 const _lookTarget = new THREE.Vector3(0, 0, 0);
@@ -1828,7 +1837,7 @@ function poseFinishCamera(){
    ほぼ平行で不安定なため。up を (0,0,-1) に固定して解消）、②太陽の影が
    盤面中央に離れて落ちて半透明の「もう1体」に見える（真上の間だけ両コマの
    castShadow を無効化）。
-   ムービー中も finishSeq は生きており、終了／スキップ時は completeFinish が
+   ムービー中も finishSeq は生きており、終了時は completeFinish が
    結果カードを出す。
    敗者がプレイヤー側でも同じコード（勝者・敗者の役割ベース）で鏡像になる */
 
@@ -2193,18 +2202,17 @@ function updateMovie(dt){
   if (m.t >= MOVIE_DUR) completeFinish();
 }
 
-/* ムービー終了／スキップ時の結果表示の保持（v26、画角は v27）。
+/* ムービー終了時の結果表示の保持（v26、画角は v27）。
    ムービー画面を「seg2で接触した位置にいる勝者への周回ズーム完了
    （背後・全身＋余白の画角）」の状態に固定し、結果カードはその上に重ねる。
-   敗者は場外へ飛んで消えたものとして隠す（スキップ時は吹き飛び途中でも
-   同じ最終状態へジャンプする）。
+   敗者は場外へ飛んで消えたものとして隠す。
    保持の解除は次戦の startBattle / stopDemo が呼ぶ clearMovie に任せる */
 function setupMovieResultHold(){
   const m = movieState;
   if (!m) return;
   m.hold = true;
   m.shakeT = 0;   // 保持中はカメラを静止させる（接触時のシェイクを持ち越さない）
-  // v28：1カメ中にスキップされた場合に備え、影（seg0 では両コマとも無効化）を戻す
+  // v28：念のため、影（seg0 では両コマとも無効化）を有効に戻しておく
   m.winnerMesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
   m.loserMesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const wz = 0.55 - (m.wRad + m.lRad);   // seg2 で勝者が接触した位置
@@ -2979,8 +2987,9 @@ function updateTrail(dt){
 window.addEventListener('pointerdown', e => {
   // ブーストボタン（と上部のブーストゲージ）上のポインタ操作はジャスト判定のタップとして記録しない
   if (e.target.closest && e.target.closest('#launch-btn, #boost-gauge-wrap, #boost-gauge-wrap-cpu')) return;
-  // 決着演出中のタップは結果表示へのスキップ（ジャスト判定には記録しない）
-  if (screen === 'battle' && phase === 'finish'){ skipFinish(); return; }
+  // 決着演出中のタップは無視する（v31：タップスキップ廃止。演出は必ず最後まで再生され、
+  // ジャスト判定にも記録しない）
+  if (screen === 'battle' && phase === 'finish'){ return; }
   if (screen === 'battle' && phase === 'fight') tapTimes.push(nowS());
 });
 
@@ -2990,7 +2999,7 @@ window.addEventListener('pointerdown', e => {
    減衰色から通常色へ徐々に戻す。
    色の切り替わりで「ダメージ倍率がまだ有効か」が読めるようにするための表示 */
 const BOOST_BTN_KEEP = new THREE.Color(0xe86a1e);   // 減衰フェーズの色
-const BOOST_BTN_BASE = new THREE.Color(0xcf6f2a);   // 通常色（--accent と同じ）
+const BOOST_BTN_BASE = new THREE.Color(0xf1e3c2);   // 通常色（v31：ボタンのベージュ地と同じ）
 const _boostBtnCol = new THREE.Color();
 function updateBoostBtn(){
   updateBoostGaugeUI();
