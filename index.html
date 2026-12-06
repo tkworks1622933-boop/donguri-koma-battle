@@ -1643,9 +1643,10 @@ function endBattle(win, reason, delayMs = 700){
    演出中のタップは無視する（v31でタップスキップを廃止し、演出は必ず最後まで再生される。
    ジャスト判定にも使わない）。
    敗者は全パターン共通で最後に横倒しになり、結果カードの下でも倒れたままになる
-   v33：敗者は止まってから倒れるのではなく、惰性で移動しながら倒れて転がる
-   （fail でもバトル中の速度を残す／倒れる向きは進行方向／転がり角は距離÷半径、
-   止まり際は 85°+180°k の静止角へ寄せる） */
+   v33：敗者は止まってから倒れるのではなく、惰性で移動しながら倒れる
+   （fail でもバトル中の速度を残す／倒れる向きは進行方向）
+   v35：倒れ切った後の転がりは「円錐転がり」に変更——横倒しのコマが軸の先端
+   （頂点）を中心に、頭側が円弧を描いて回る（円錐を横倒しにして転がした挙動） */
 
 /* 決着パターンの選択（純粋関数）。
    winnerJ/loserJ: 勝者・敗者がその接触でジャストしたか。
@@ -1673,21 +1674,16 @@ function finishRoute(pattern){
 const FINISH_PRM = {
   both_boost: { kb: 19,  dur: 2.0, slowScale: 0.30, slowDur: 0.9, cuts: true,  pushIn: false, fr: 1.4, shake: 0.55 },
   boost_just: { kb: 16,  dur: 1.9, slowScale: 0.35, slowDur: 0.8, cuts: true,  pushIn: false, fr: 1.4, shake: 0.45 },
-  just:       { kb: 10,  dur: 1.8, slowScale: 0.60, slowDur: 0.5, cuts: false, pushIn: true,  fr: 1.4, shake: 0 },
-  draw:       { kb: 2.5, dur: 1.8, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 2.4, shake: 0 },
+  just:       { kb: 10,  dur: 2.0, slowScale: 0.60, slowDur: 0.5, cuts: false, pushIn: true,  fr: 1.4, shake: 0 },
+  draw:       { kb: 2.5, dur: 1.9, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 2.4, shake: 0 },
   fail:       { kb: 0,   dur: 1.6, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 1.6, shake: 0 },
 };
 const FINISH_TILT_MAX  = 85 * Math.PI / 180;   // 倒れた角度
 const FINISH_TILT_PEAK = 95 * Math.PI / 180;   // バウンドの行き過ぎ（オーバーシュート）
-const FINISH_ROLL_R_RATE = 0.75;   // v33: 転がり角の換算半径（体の半径×この率。横倒しで転がる時の実効半径）
-
-/* v33: 転がり角（倒れ角＋転がり分）と、一番近い横倒しの静止角（85°+180°k、やや前進寄せ） */
-function finishRollAngle(s){
-  return finishTiltAngle(s) + (s.fallStart >= 0 ? s.rollDist / (s.loser.stats.radius * FINISH_ROLL_R_RATE) : 0);
-}
-function finishRestAngle(cur){
-  const k = Math.floor((cur - FINISH_TILT_MAX) / Math.PI + 0.6);
-  return FINISH_TILT_MAX + k * Math.PI;
+/* v35: XZベクトルを +Y まわりに回す（three.js の右手系回転と一致） */
+function rotY2(x, z, a){
+  const c = Math.cos(a), s = Math.sin(a);
+  return [x * c + z * s, -x * s + z * c];
 }
 
 let finishSeq = null;   // 決着演出の状態 { pattern, prm, win, winner, loser, t, fallStart, axis, dirX, dirZ, spinRate, done }
@@ -1710,7 +1706,9 @@ function startFinish(win, winnerJ, loserJ, winnerBoost, loserBoost){
   finishSeq = {
     pattern, prm, win, winner, loser,
     t: 0, fallStart: -1, done: false,
-    rollDist: 0, settle: null,   // v33: 転がり距離と、静止角への落ち着き { from, to, t }
+    cone: null, coneDone: false, fallSpeed: 0,   // v35: 円錐転がりの状態 { yaw, yawRate } と、倒れ始めの速さ
+    bodyLen: loser.mesh.userData.profPts ? Math.max(...loser.mesh.userData.profPts.map(p => p[1])) : 2.4,
+    loserCX: loser.x, loserCZ: loser.z, loserCR: loser.stats.radius,   // 勝者の当たり判定用（倒れた姿勢の中心と半径）
     // 倒れる向きに直交する水平軸。この軸まわりの回転で、その向きへ倒れる
     axis: new THREE.Vector3(dz, 0, -dx),
     dirX: dx, dirZ: dz,
@@ -1737,26 +1735,24 @@ function finishTiltAngle(s){
 }
 
 /* 敗者の姿勢（位置・傾き・見た目の回転）を現在のシーケンス状態から適用する */
+const _qYaw = new THREE.Quaternion(), _qTilt = new THREE.Quaternion();
+const _UP_AXIS = new THREE.Vector3(0, 1, 0);
+
 function applyFinishPose(s, pdt){
   const L = s.loser;
-  let ang;
-  if (s.settle){
-    // 静止角への落ち着き
-    const p = Math.min(1, s.settle.t / s.settle.dur);
-    const e = 1 - Math.pow(1 - p, 3);
-    ang = s.settle.from + (s.settle.to - s.settle.from) * e;
-  } else {
-    // v33: 倒れ角＋転がり（進んだ距離 ÷ 実効半径）
-    ang = finishRollAngle(s);
-    // fail パターン：倒れる前はフラフラする（傾きの揺れがだんだん大きくなる）
-    if (s.pattern === 'fail' && s.fallStart < 0){
-      ang = 0.16 * Math.min(1, s.t / 0.55) * Math.sin(s.t * 11);
-    }
+  // v35: 倒れはヒンジ回転のみ（〜85°）。倒れ切った後の動きは円錐転がり（ヨー＋自転）が担う
+  let ang = s.cone ? FINISH_TILT_MAX : finishTiltAngle(s);
+  // fail パターン：倒れる前はフラフラする（傾きの揺れがだんだん大きくなる）
+  if (s.pattern === 'fail' && s.fallStart < 0){
+    ang = 0.16 * Math.min(1, s.t / 0.55) * Math.sin(s.t * 11);
   }
+  // 現在の回転軸（円錐転がり中はヨーで回った後の軸）と、倒れる向き
+  let axisX = s.axis.x, axisZ = s.axis.z;
+  if (s.cone) [axisX, axisZ] = rotY2(axisX, axisZ, s.cone.yaw);
+  const dirX = -axisZ, dirZ = axisX;
   /* めり込み防止（v34）：輪郭点すべてについて回転後の高さを求め、最も低くなる点が
      盤面にちょうど触れるまで原点を持ち上げる。盤面の高さは接触点の真下で見る
-     （斜面の上下でズレないように）。v33 の転がりで回転角が 90° を大きく超えるように
-     なったため、従来の「85° 前提の固定の浮かせ量」では途中の角度で沈んでいた */
+     （斜面の上下でズレないように） */
   const pts = L.mesh.userData.profPts;
   if (pts){
     const c = Math.cos(ang), sn = Math.sin(ang);
@@ -1765,7 +1761,6 @@ function applyFinishPose(s, pdt){
       const h = pts[i][1] * c - pts[i][0] * sn;
       if (h < minH){ minH = h; minOff = pts[i][1] * sn + pts[i][0] * c; }
     }
-    const dirX = -s.axis.z, dirZ = s.axis.x;   // 倒れる向き（回転軸に直交）
     const gy = bowlHeightAt(L.x + dirX * minOff, L.z + dirZ * minOff);
     const margin = (L.mesh.userData.profMargin || 0) * Math.abs(sn);
     L.mesh.position.set(L.x, gy - minH + margin, L.z);
@@ -1773,10 +1768,21 @@ function applyFinishPose(s, pdt){
     const lift = Math.sin(Math.min(Math.abs(ang), FINISH_TILT_MAX)) * 0.38 * L.stats.radius;
     L.mesh.position.set(L.x, bowlHeightAt(L.x, L.z) + lift, L.z);
   }
-  L.mesh.quaternion.setFromAxisAngle(s.axis, ang);
+  if (s.cone){
+    _qTilt.setFromAxisAngle(s.axis, ang);
+    _qYaw.setFromAxisAngle(_UP_AXIS, s.cone.yaw);
+    L.mesh.quaternion.copy(_qYaw).multiply(_qTilt);
+  } else {
+    L.mesh.quaternion.setFromAxisAngle(s.axis, ang);
+  }
   if (pdt > 0){
-    const decay = 1 - Math.min(1, s.t / s.prm.dur) * 0.6;
-    L.mesh.userData.spinG.rotation.y += L.spinDir * s.spinRate * decay * pdt;
+    if (s.cone){
+      // 円錐転がり：自転の速さはヨーの速さから（接触円の sin α ≒ 0.45 で割る）
+      L.mesh.userData.spinG.rotation.y += L.spinDir * (Math.abs(s.cone.yawRate) / 0.45) * pdt;
+    } else {
+      const decay = 1 - Math.min(1, s.t / s.prm.dur) * 0.6;
+      L.mesh.userData.spinG.rotation.y += L.spinDir * s.spinRate * decay * pdt;
+    }
   }
 }
 
@@ -1815,26 +1821,37 @@ function updateFinish(dt){
       s.fallStart = s.t;                        // 吹っ飛び：飛んでいる途中から倒れ込む（ヘリ跳ね返り・時間切れでも開始）
     }
     // 倒れる向きは「いま進んでいる向き」に合わせる（回転軸はその向きに直交する水平軸）
-    if (s.fallStart >= 0 && spd > 0.5) s.axis.set(L.vz / spd, 0, -L.vx / spd);
-  }
-  /* v33: 倒れ始めたら、進んだ距離ぶんだけそのまま転がる（コロコロ）。
-     転がり角は 距離 ÷ 体の半径 で積算し、止まり際は一番近い「横倒しの静止角」
-     （85° + 180°k：どちら側を下にしても横倒し）へ寄せて落ち着かせる */
-  if (s.fallStart >= 0){
-    const spd = Math.hypot(L.vx, L.vz);
-    if (!s.settle){
-      s.rollDist += spd * pdt;
-      if (spd < 1.2 && s.t - s.fallStart > 0.5){
-        const cur = finishRollAngle(s);
-        const to = finishRestAngle(cur);
-        // 寄せる角度が大きいほど時間をかける（最大でも約290°/秒）
-        s.settle = { from: cur, to, t: 0, dur: Math.min(0.7, Math.max(0.25, Math.abs(to - cur) / 5)) };
-      }
-    } else {
-      s.settle.t += dt;
-      const damp = Math.exp(-8 * pdt);   // 落ち着き中は速く止まる
-      L.vx *= damp; L.vz *= damp;
+    if (s.fallStart >= 0){
+      s.fallSpeed = spd;   // 円錐転がりの初速は「倒れ始めた瞬間の速さ」で決める
+      if (spd > 0.5) s.axis.set(L.vz / spd, 0, -L.vx / spd);
     }
+  }
+  /* v35: 倒れ切ったら「円錐転がり」へ。横倒しのコマは、円錐を横倒しにして転がした
+     時のように、軸の先端（頂点）を中心に頭側が円弧を描いて回る。
+     ヨー（頂点まわりの回転）は頭側の弧の速さ＝進入速度から決め、摩擦で減衰。
+     頂点自体はすぐに引っかかって止まる。回転の向きはコマの自転方向から決まる */
+  if (s.fallStart >= 0 && s.t - s.fallStart >= 0.42 && !s.coneDone){
+    if (!s.cone){
+      if (s.fallSpeed > 0.9) s.cone = { yaw: 0, yawRate: -L.spinDir * s.fallSpeed / s.bodyLen * 0.9 };
+      else s.coneDone = true;
+    }
+    if (s.cone){
+      s.cone.yaw += s.cone.yawRate * pdt;
+      s.cone.yawRate *= Math.exp(-1.15 * pdt);
+      const damp = Math.exp(-6 * pdt);
+      L.vx *= damp; L.vz *= damp;
+      if (Math.abs(s.cone.yawRate) < 0.25) s.coneDone = true;
+    }
+  }
+  // 勝者の当たり判定用：倒れたコマの当たり中心（傾きに応じて頭側へずらし、円錐転がり中はヨーで回す）
+  {
+    const tilt = s.fallStart >= 0 ? finishTiltAngle(s) : 0;
+    const off = Math.sin(Math.min(tilt, FINISH_TILT_MAX)) * s.bodyLen * 0.5;
+    let dirX = -s.axis.z, dirZ = s.axis.x;
+    if (s.cone) [dirX, dirZ] = rotY2(dirX, dirZ, s.cone.yaw);
+    s.loserCX = L.x + dirX * off;
+    s.loserCZ = L.z + dirZ * off;
+    s.loserCR = L.stats.radius + off * 0.55;
   }
   applyFinishPose(s, pdt);
   if (s.t >= prm.dur) completeFinish();
@@ -1852,14 +1869,19 @@ function updateFinish(dt){
    接触距離まで押し出して、法線方向の接近速度をヘリのガードレールと同じ
    反発係数0.55で返す */
 function collideWinnerWithLoser(W, L){
-  const dx = W.x - L.x, dz = W.z - L.z;
-  const minDist = W.stats.radius + L.stats.radius;
+  // 倒れたコマは頭側へ伸びるので、当たり中心は finishSeq 側の計算（姿勢連動）を使う
+  const s = finishSeq;
+  const cx = (s && s.loser === L) ? s.loserCX : L.x;
+  const cz = (s && s.loser === L) ? s.loserCZ : L.z;
+  const lr = (s && s.loser === L) ? s.loserCR : L.stats.radius;
+  const dx = W.x - cx, dz = W.z - cz;
+  const minDist = W.stats.radius + lr;
   const dist = Math.hypot(dx, dz);
   if (dist >= minDist) return;
   let nx = 1, nz = 0;   // 中心が一致した場合は適当な法線で押し出す
   if (dist > 0.0001){ nx = dx / dist; nz = dz / dist; }
-  W.x = L.x + nx * minDist;
-  W.z = L.z + nz * minDist;
+  W.x = cx + nx * minDist;
+  W.z = cz + nz * minDist;
   const vn = W.vx * nx + W.vz * nz;   // 敗者へ近づく成分は負
   if (vn < 0){
     W.vx -= (1 + 0.55) * vn * nx;
@@ -1899,12 +1921,6 @@ function completeFinish(){
   const s = finishSeq;
   if (!s || s.done) return;
   if (s.fallStart < 0) s.fallStart = s.t - 0.5;   // 倒れ切っていない場合は最終姿勢を即適用する
-  // v33: 転がりの途中で演出が終わる場合は、横倒しの静止角へ即寄せる
-  if (!s.movie && !s.settle && s.rollDist > 0){
-    const cur = finishRollAngle(s);
-    const to = finishRestAngle(cur);
-    s.settle = { from: cur, to, t: 1, dur: 1 };
-  }
   s.done = true;
   applyFinishPose(s, 0);
   if (s.movie) setupMovieResultHold();
