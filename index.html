@@ -1583,10 +1583,10 @@ function startBattle(pBuild = selection){
   boostC = makeBoostState(fighters.cpu.stats.boostDur);
   boostGaugeWrap.classList.remove('using', 'recovering', 'cooldown', 'ready-flash');
   boostGaugeFill.style.width = '100%';
-  boostRow.style.display = 'none';
+  boostRow.style.display = 'block';
   boostGaugeWrapC.classList.remove('using', 'recovering', 'cooldown', 'ready-flash');
   boostGaugeFillC.style.width = '100%';
-  boostRowC.style.display = 'none';
+  boostRowC.style.display = 'block';
   dyingCounter = 0;
   clashMsg.textContent = '';
   timingRing.classList.remove('good', 'draw', 'bad');
@@ -2031,8 +2031,16 @@ function poseFinishCamera(){
    結果カードを出す。
    敗者がプレイヤー側でも同じコード（勝者・敗者の役割ベース）で鏡像になる */
 
-const MOVIE_DUR = 3.5;                              // ムービー全体の長さ（秒）
-const MOVIE_SEG_DURS = [0.65, 0.65, 1.00, 1.20];    // 真上／真横／真後ろ／背後への周回ズーム
+const MOVIE_DUR = 4.15;                             // ムービー全体の長さ（秒）
+const MOVIE_SEG_DURS = [0.95, 0.95, 1.05, 1.20];    // 真上／真横／真後ろ／背後への周回ズーム
+/* v40：ダッシュの緩急（格ゲー・アニメ演出の定石：溜め→止め→解放）。
+   加速しながら接近し、接触まで残り MOVIE_TAME_DIST を切るとスロー（溜め）に
+   入り、MOVIE_SLAM_DIST を切ると加速して激突する。激突時はヒットストップ
+   （フリーズ）＋敗者の微振動＋特大バーストで「止め」を作る */
+const MOVIE_DASH_ACCEL = 34;    // ダッシュの加速度
+const MOVIE_DASH_VMAX  = 34;    // ダッシュの最高速（実戦ブーストの速度感に寄せる）
+const MOVIE_TAME_DIST  = 1.15;  // 溜め（スロー）に入る残り距離
+const MOVIE_SLAM_DIST  = 0.38;  // 解放（加速）に入る残り距離
 /* フィニッシュ終点で勝者の全身（帽子・へた・軸の先まで）が収まる距離の余白率。
    1.18 で全身がフレームの約85%に収まる（≒15〜18%の余白、v27）。
    敗者がフレームアウトする時刻（3カメ開始0.55秒の接触＋約0.45秒でカメラ脇を
@@ -2078,12 +2086,12 @@ const movieBursts = [];
     movieBursts.push({ sp, mat, t: 0, dur: 0.4, from: 1.4, to: 3.4, active: false });
   }
 }
-function spawnMovieBurst(x, y, z, colorHex){
+function spawnMovieBurst(x, y, z, colorHex, scale = 1){
   const b = movieBursts.find(b => !b.active) || movieBursts[0];
   b.sp.position.set(x, y, z);
   b.mat.color.setHex(colorHex);
-  b.t = 0; b.active = true; b.sp.visible = true;
-  b.sp.scale.set(b.from, b.from, 1);
+  b.t = 0; b.active = true; b.sp.visible = true; b.mul = scale;
+  b.sp.scale.set(b.from * scale, b.from * scale, 1);
   b.mat.opacity = 1;
 }
 
@@ -2187,7 +2195,7 @@ function updateMovieFX(dt){
     const k = b.t / b.dur;
     if (k >= 1){ b.active = false; b.sp.visible = false; continue; }
     const e = 1 - (1 - k) * (1 - k);
-    const sc = b.from + (b.to - b.from) * e;
+    const sc = (b.from + (b.to - b.from) * e) * (b.mul || 1);
     b.sp.scale.set(sc, sc, 1);
     b.mat.opacity = Math.pow(1 - k, 1.4);
   }
@@ -2213,6 +2221,62 @@ function updateMovieFX(dt){
 }
 
 /* --- ムービーの状態と振り付け --- */
+/* v40：ムービーのダッシュにも実戦ブーストと同じ残像を付ける
+   （バトル側プールの簡易版。勝者の組み立てで作り、決着ごとに作り直す） */
+const MOVIE_TRAIL_MAX = 10;
+let movieTrail = [];
+let movieTrailTimer = 0;
+function buildMovieTrail(sel, side){
+  clearMovieTrail();
+  for (let i = 0; i < MOVIE_TRAIL_MAX; i++){
+    const obj = buildTopMesh(sel, side);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0, depthWrite: false });
+    obj.traverse(o => {
+      if (o.isMesh){ o.material.dispose(); o.material = mat; o.castShadow = false; o.receiveShadow = false; }
+    });
+    obj.visible = false;
+    movieScene.add(obj);
+    movieTrail.push({ obj, spinG: obj.userData.spinG, mat, life: 0 });
+  }
+}
+function clearMovieTrail(){
+  for (const g of movieTrail){
+    movieScene.remove(g.obj);
+    g.obj.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material && o.material !== g.mat) o.material.dispose();
+    });
+    g.mat.dispose();
+  }
+  movieTrail = [];
+  movieTrailTimer = 0;
+}
+function updateMovieTrail(dt, active){
+  if (active && movieState){
+    movieTrailTimer -= dt;
+    if (movieTrailTimer <= 0){
+      movieTrailTimer = 0.03;
+      const slot = movieTrail.find(g => g.life <= 0) || movieTrail[0];
+      if (slot){
+        const W = movieState.winnerMesh;
+        slot.obj.position.copy(W.position);
+        slot.obj.rotation.copy(W.rotation);
+        if (slot.spinG && W.userData.spinG) slot.spinG.rotation.y = W.userData.spinG.rotation.y;
+        slot.life = 0.30;
+        slot.obj.visible = true;
+      }
+    }
+  } else {
+    movieTrailTimer = 0;
+  }
+  for (const g of movieTrail){
+    if (g.life <= 0) continue;
+    g.life -= dt;
+    if (g.life <= 0){ g.obj.visible = false; g.mat.opacity = 0; continue; }
+    g.mat.opacity = 0.30 * (g.life / 0.30);
+  }
+}
+
 let movieState = null;
 /* seg2 で敗者が吹き飛ぶ際のタンブル回転軸：勝者は -Z 側から突っ込むので
    吹き飛ぶ向きは +Z、回転軸はそれに直交する +X */
@@ -2232,6 +2296,7 @@ function stepMovieFlight(dt){
 }
 
 function clearMovie(){
+  clearMovieTrail();
   if (movieState){
     for (const mesh of [movieState.winnerMesh, movieState.loserMesh]){
       if (mesh){ movieScene.remove(mesh); disposeTop(mesh); }
@@ -2256,6 +2321,7 @@ function setupMovie(s){
   const loserMesh  = buildTopMesh(L.sel, wSide === 'player' ? 'cpu' : 'player');
   movieScene.add(winnerMesh);
   movieScene.add(loserMesh);
+  buildMovieTrail(W.sel, wSide);   // v40：勝者の残像プール
   // 勝者の全身寸法（帽子・へた・軸の先、とげとげの棘まで）を実測しておく。
   // フィニッシュ終点のカメラ距離を「全身＋余白」に合わせる計算に使う（v27）
   winnerMesh.updateMatrixWorld(true);
@@ -2273,6 +2339,7 @@ function setupMovie(s){
     burstColor: wSide === 'player' ? 0x3fa9ff : 0xff4040,
     vortexRgb: wSide === 'player' ? [0.72, 0.90, 1.00] : [0.62, 1.00, 0.60],
     impactDone: false, freeze: 0, flight: null,
+    dashSpeed: 0, jitX: 0, jitZ: 0, camH: 10.5,   // v40：ダッシュ速度／止めの微振動／1カメ高さ
     loserSlide: 0, loserSpinRate: 18,
     shakeAmp: 0, shakeT: 0, shakeDur: 0.2,
     hold: false,   // 結果表示中もズーム画面を保持するか（v26）
@@ -2295,14 +2362,18 @@ function setupMovieSeg(i){
   W.quaternion.identity();
   // ズーム（seg3）へ移る時は、吹き飛び中の敗者の姿勢をリセットしない
   if (!(i === 3 && m.flight)) L.quaternion.identity();
-  if (i === 0){        // 真上：左右に分かれて構える（すり鉢の斜面に乗せる）
-    W.position.set(-2.0, movieGroundY(-2.0, 0), 0);
-    L.position.set(1.55, movieGroundY(1.55, 0), 0);
-  } else if (i === 1){ // 真横：同じ対決を横から取り直す
-    W.position.set(-2.3, movieGroundY(-2.3, 0), 0);
-    L.position.set(1.5, movieGroundY(1.5, 0), 0);
-  } else if (i === 2){ // 真後ろ：敗者の背後から勝者が突っ込む配置
-    W.position.set(0, movieGroundY(0, -3.1), -3.1);
+  m.dashSpeed = 0;
+  if (i === 0){        // 真上：進行軸はZ（画面の縦）。v40：助走を長くし、両コマが初めから収まる配置に
+    W.position.set(0, movieGroundY(0, 3.2), 3.2);
+    L.position.set(0, movieGroundY(0, -2.6), -2.6);
+    // 1カメの高さ：両コマ（半径込み）が縦に収まるよう実寸から決める
+    const extZ = Math.max(3.2 + m.wRad * 1.3, 2.6 + m.lRad * 1.3);
+    m.camH = Math.max(10.5, (extZ + 1.1) / Math.tan(50 * Math.PI / 360));
+  } else if (i === 1){ // 真横：同じ対決を横（+X側）から取り直す。進行軸はZのまま
+    W.position.set(0, movieGroundY(0, 3.1), 3.1);
+    L.position.set(0, movieGroundY(0, -2.5), -2.5);
+  } else if (i === 2){ // 真後ろ：敗者の背後から勝者が突っ込む配置（v40：助走を長く）
+    W.position.set(0, movieGroundY(0, -4.7), -4.7);
     L.position.set(0, movieGroundY(0, 0.55), 0.55);
   }
   // seg3（ズーム）は seg2 の最終配置を引き継ぐ
@@ -2313,15 +2384,14 @@ function setupMovieSeg(i){
 function movieImpact(x, y, z){
   const m = movieState;
   m.impactDone = true;
-  m.freeze = 0.07;
-  m.loserSlide = 3.2;
-  spawnMovieBurst(x, y, z, m.burstColor);
-  spawnMovieSparks(x, y, z, 42);
+  m.freeze = 0.16;         // v40：ヒットストップを長めに（止め）
+  m.loserSlide = 5.0;      // 解放：吹き飛びの初速を上げる
+  spawnMovieBurst(x, y, z, m.burstColor, 1.5);   // 特大＋二重バースト（実戦のブーストジャスト相当）
+  spawnMovieBurst(x, y, z, m.burstColor, 0.9);
+  spawnMovieSparks(x, y, z, 70);
   playHit(1.0, true);
-  m.shakeAmp = 0.16; m.shakeT = m.shakeDur = 0.22;
+  m.shakeAmp = 0.22; m.shakeT = m.shakeDur = 0.30;
 }
-
-const _easeInQuad = u => u * u;
 
 function updateMovie(dt){
   const s = finishSeq, m = movieState;
@@ -2339,54 +2409,67 @@ function updateMovie(dt){
   if (m.freeze > 0) m.freeze -= dt;
   let vortexActive = false;
 
-  if (m.seg === 0 || m.seg === 1){
-    const dashFrom = m.seg === 0 ? 0.12 : 0.08;
-    const dashTo   = m.seg === 0 ? 0.52 : 0.45;
-    const startX   = m.seg === 0 ? -2.0 : -2.3;
-    const loserX   = m.seg === 0 ? 1.55 : 1.5;
-    W.userData.spinG.rotation.y += m.wSpinDir * 22 * dt;
+  if (m.seg <= 2){
+    /* v40：3カメとも進行軸はZで統一し、ダッシュは「加速→溜め（スロー）→
+       解放（加速）→激突」の緩急で駆動する。seg0/1 は勝者が +Z から -Z へ、
+       seg2 は -Z から +Z へ突っ込む */
+    const dir = m.seg === 2 ? 1 : -1;
+    // ヒットストップ中は敗者を小刻みに揺らす（受け側の揺れ）。止めが明けたら必ず外す
+    if (frozen && m.impactDone){
+      L.position.x -= m.jitX; L.position.z -= m.jitZ;
+      m.jitX = (Math.random() * 2 - 1) * 0.04; m.jitZ = (Math.random() * 2 - 1) * 0.04;
+      L.position.x += m.jitX; L.position.z += m.jitZ;
+    } else if (m.jitX || m.jitZ){
+      L.position.x -= m.jitX; L.position.z -= m.jitZ;
+      m.jitX = m.jitZ = 0;
+    }
     if (!m.impactDone){
-      L.userData.spinG.rotation.y += m.lSpinDir * 18 * dt;
-      if (!frozen && m.segT > dashFrom){
+      const remain = (L.position.z - W.position.z) * dir - gap;
+      let ts = 1;
+      if (remain < MOVIE_TAME_DIST && remain > MOVIE_SLAM_DIST) ts = 0.30;   // 溜め
+      else if (remain <= MOVIE_SLAM_DIST) ts = 1.75;                          // 解放
+      const spinScale = frozen ? 0 : (ts === 0.30 ? 0.35 : 1);
+      W.userData.spinG.rotation.y += m.wSpinDir * 22 * dt * spinScale;
+      L.userData.spinG.rotation.y += m.lSpinDir * 18 * dt * spinScale;
+      if (!frozen && m.segT > 0.10){
         vortexActive = true;
-        const u = Math.min(1, (m.segT - dashFrom) / (dashTo - dashFrom));
-        W.position.x = startX + (loserX - gap - startX) * _easeInQuad(u);
-        W.position.y = movieGroundY(W.position.x, 0);
-        if (u >= 1) movieImpact(W.position.x + m.wRad, L.position.y + 0.7, 0);
+        m.dashSpeed = Math.min(MOVIE_DASH_VMAX, m.dashSpeed + MOVIE_DASH_ACCEL * dt * ts);
+        const step = m.dashSpeed * dt * ts;
+        if (step >= remain){
+          W.position.z = L.position.z - dir * gap;
+          W.position.y = movieGroundY(W.position.x, W.position.z);
+          movieImpact(W.position.x, L.position.y + 0.7, L.position.z - dir * m.lRad);
+        } else {
+          W.position.z += dir * step;
+          W.position.y = movieGroundY(W.position.x, W.position.z);
+        }
+      }
+    } else if (m.seg === 2){
+      if (!frozen){
+        W.userData.spinG.rotation.y += m.wSpinDir * 22 * dt;
+        // 敗者は倒れず、場外まで吹き飛ばされる（v25）。発射の瞬間にもう一段バースト
+        if (!m.flight){
+          m.flight = { vx: MOVIE_FLY_VX, vy: MOVIE_FLY_VY, vz: MOVIE_FLY_VZ, tumble: 0 };
+          spawnMovieBurst(L.position.x, L.position.y + 0.7, L.position.z, m.burstColor, 1.2);
+          spawnMovieSparks(L.position.x, L.position.y + 0.7, L.position.z, 30);
+        }
+        stepMovieFlight(dt);
       }
     } else if (!frozen){
-      L.position.x += m.loserSlide * dt;
-      L.position.y = movieGroundY(L.position.x, 0);
+      // seg0/1：敗者は激突の勢いで進行方向へ滑って止まる
+      W.userData.spinG.rotation.y += m.wSpinDir * 22 * dt;
+      L.position.z += dir * m.loserSlide * dt;
+      L.position.y = movieGroundY(L.position.x, L.position.z);
       m.loserSlide *= Math.exp(-4.5 * dt);
       L.userData.spinG.rotation.y += m.lSpinDir * m.loserSpinRate * dt;
       m.loserSpinRate *= Math.exp(-3 * dt);
-    }
-  } else if (m.seg === 2){
-    const dashFrom = 0.12, dashTo = 0.55;
-    W.userData.spinG.rotation.y += m.wSpinDir * 22 * dt;
-    if (!m.impactDone){
-      L.userData.spinG.rotation.y += m.lSpinDir * 18 * dt;
-      if (!frozen && m.segT > dashFrom){
-        vortexActive = true;
-        const u = Math.min(1, (m.segT - dashFrom) / (dashTo - dashFrom));
-        W.position.z = -3.1 + (0.55 - gap + 3.1) * _easeInQuad(u);
-        W.position.y = movieGroundY(0, W.position.z);
-        if (u >= 1) movieImpact(0, L.position.y + 0.7, 0.55 - m.lRad);
-      }
-    } else {
-      // 敗者は倒れず、場外まで吹き飛ばされる（v25）。発射の瞬間にもう一段バースト
-      if (!m.flight){
-        m.flight = { vx: MOVIE_FLY_VX, vy: MOVIE_FLY_VY, vz: MOVIE_FLY_VZ, tumble: 0 };
-        spawnMovieBurst(L.position.x, L.position.y + 0.7, L.position.z, m.burstColor);
-        spawnMovieSparks(L.position.x, L.position.y + 0.7, L.position.z, 30);
-      }
-      stepMovieFlight(dt);
     }
   } else {
     // 周回ズーム：勝者はその場で回り続ける。敗者は画面外で飛び続ける
     W.userData.spinG.rotation.y += m.wSpinDir * 15 * dt;
     if (m.flight) stepMovieFlight(dt);
   }
+  updateMovieTrail(dt, vortexActive);
   updateMovieVortex(dt, vortexActive, W.position.x, W.position.y, W.position.z, m.vortexRgb);
   updateMovieFX(dt);
   if (m.t >= MOVIE_DUR) completeFinish();
@@ -2444,12 +2527,17 @@ function poseMovieCamera(){
     // up を (0,0,-1) に固定すると画面右＝+X で安定し、無シェイク時の画角は
     // 従来と同一のまま、シェイクは小さな平行移動だけになる
     movieCam.up.set(0, 0, -1);
-    movieCam.position.set(0, 10.5, 0.02);
+    movieCam.position.set(0, m.camH || 10.5, 0.02);   // v40：高さは seg0 の配置から算出済み
     _movieTarget.set(0, 0, 0);
   } else if (m.seg === 1){
-    // 2カメ：真横から。リム（r=6.35・上端1.86）にめり込まないよう内側・高めに置く
-    movieCam.position.set(0.4, 2.3, 5.6);
-    _movieTarget.set(0, 0.85, 0);
+    // 2カメ：真横（+X側）から。v40：進行軸（Z）の両コマが初めから収まるよう、
+    // 距離を画角とアスペクトから決める（縦持ちでは引いて全体を入れる）。
+    // 引いた分だけ高さも上げ、リム（上端1.86）越しにならないようにする
+    const tanV1 = Math.tan(movieCam.fov * Math.PI / 360);
+    const extZ1 = Math.max(3.1 + m.wRad * 1.3, 2.5 + m.lRad * 1.3);
+    const fitD = Math.min(26, Math.max(5.6, (extZ1 + 0.5) / (tanV1 * movieCam.aspect)));
+    movieCam.position.set(fitD, 2.3 + Math.max(0, fitD - 5.6) * 0.25, 0.3);
+    _movieTarget.set(0, 0.85, 0.3);
   } else if (m.seg === 2){
     // 3カメ：敗者の真後ろ（カメラ→敗者→勝者の一直線）から。
     // v26：吹き飛ぶ敗者がカメラにめり込んだため、高め・引き気味（y=3.6）に
@@ -3235,7 +3323,7 @@ function updateBoostRowUI(bs, rowEl, wrapEl, fillEl){
   wrapEl.classList.toggle('cooldown', !bs.canUse && bs.gauge >= bs.gaugeMax);
 }
 function updateBoostGaugeUI(){
-  const show = phase === 'fight';
+  const show = !!fighters;   // v40: BPバーは体力バーと同じく対戦画面では常時表示
   boostRow.style.display = show ? 'block' : 'none';
   boostRowC.style.display = show ? 'block' : 'none';
   if (!show) return;
