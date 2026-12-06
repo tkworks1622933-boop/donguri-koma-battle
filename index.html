@@ -1306,11 +1306,13 @@ function makeFlameTexture(){
   const g = c.getContext('2d');
   const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.4, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.85)');
+  grad.addColorStop(0.7, 'rgba(255,255,255,0.35)');
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
+
 const FLAME_MAX = 130;
 function makeFlames(hot, mid, tip){
   const pos = new Float32Array(FLAME_MAX * 3);
@@ -1324,7 +1326,7 @@ function makeFlames(hot, mid, tip){
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const points = new THREE.Points(geo, new THREE.PointsMaterial({
-    size: 0.34, map: flameTex, vertexColors: true, transparent: true,
+    size: 0.50, map: flameTex, vertexColors: true, transparent: true,
     blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   points.frustumCulled = false;
@@ -1332,8 +1334,8 @@ function makeFlames(hot, mid, tip){
   return { pos, col, dat, geo, cursor: 0, acc: 0, hot, mid, tip };
 }
 const flameTex = makeFlameTexture();
-const flamesP = makeFlames([1.0, 0.97, 0.90], [0.35, 0.62, 1.0], [0.10, 0.22, 0.80]);   // 青炎
-const flamesC = makeFlames([1.0, 0.95, 0.78], [1.0, 0.44, 0.14], [0.80, 0.08, 0.04]);   // 赤炎
+const flamesP = makeFlames([1.0, 0.97, 0.90], [0.22, 0.50, 1.0], [0.05, 0.15, 0.85]);   // 青炎
+const flamesC = makeFlames([1.0, 0.95, 0.78], [1.0, 0.32, 0.06], [0.85, 0.05, 0.02]);   // 赤炎
 
 /* 炎の強さ：発動中は1、フェード中は倍率の戻り具合に比例（0〜1） */
 function boostIntensity(bs, mult){
@@ -1344,7 +1346,7 @@ function boostIntensity(bs, mult){
 
 function updateFlameSys(sys, f, intensity, dt){
   if (intensity > 0 && phase === 'fight' && f && f.launched){
-    sys.acc += dt * 85 * intensity;
+    sys.acc += dt * 115 * intensity;
     while (sys.acc >= 1){
       sys.acc -= 1;
       const d = sys.dat[sys.cursor]; sys.cursor = (sys.cursor + 1) % FLAME_MAX;
@@ -1386,7 +1388,7 @@ function updateFlameSys(sys, f, intensity, dt){
       g = sys.mid[1] + (sys.tip[1] - sys.mid[1]) * u;
       b = sys.mid[2] + (sys.tip[2] - sys.mid[2]) * u;
     }
-    const fade = 0.30 + 0.70 * k;
+    const fade = (0.30 + 0.70 * k) * 1.6;   // v43：明るい背景でも色が飛ばないよう強めに
     sys.col[i * 3] = r * fade; sys.col[i * 3 + 1] = g * fade; sys.col[i * 3 + 2] = b * fade;
   }
   sys.geo.attributes.position.needsUpdate = true;
@@ -2331,9 +2333,10 @@ let movieTrail = [];
 let movieTrailTimer = 0;
 function buildMovieTrail(sel, side){
   clearMovieTrail();
+  const trailColor = side === 'player' ? 0x3fa9ff : 0xff4040;   // v43：勝者の陣営色（青／赤）
   for (let i = 0; i < MOVIE_TRAIL_MAX; i++){
     const obj = buildTopMesh(sel, side);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ color: trailColor, transparent: true, opacity: 0, depthWrite: false });
     obj.traverse(o => {
       if (o.isMesh){ o.material.dispose(); o.material = mat; o.castShadow = false; o.receiveShadow = false; }
     });
@@ -2365,7 +2368,7 @@ function updateMovieTrail(dt, active){
         slot.obj.position.copy(W.position);
         slot.obj.rotation.copy(W.rotation);
         if (slot.spinG && W.userData.spinG) slot.spinG.rotation.y = W.userData.spinG.rotation.y;
-        slot.life = 0.30;
+        slot.life = 0.40;
         slot.obj.visible = true;
       }
     }
@@ -2376,7 +2379,7 @@ function updateMovieTrail(dt, active){
     if (g.life <= 0) continue;
     g.life -= dt;
     if (g.life <= 0){ g.obj.visible = false; g.mat.opacity = 0; continue; }
-    g.mat.opacity = 0.30 * (g.life / 0.30);
+    g.mat.opacity = 0.45 * (g.life / 0.40);
   }
 }
 
@@ -3303,13 +3306,13 @@ function tryCpuBoost(f, o, bs, dt){
    ゴーストはプール化し（組み立てが変わったら作り直す）、個別マテリアルの
    opacity でフェードさせる。重いパーティクル類は使わない。
    v42：プレイヤー専用だったのを両者分に拡張（CPUのブーストも読めるように） */
-const TRAIL_MAX = 12;          // 同時に残す残像の数
-const TRAIL_LIFE = 0.35;       // 残像が消えるまでの秒数
-const TRAIL_INTERVAL = 0.04;   // 残像を置く間隔（秒）
-const TRAIL_OPACITY = 0.30;    // 残像の最大の濃さ
-function makeTrailPool(){ return { ghosts: [], key: '', timer: 0 }; }   // ghosts: { obj, spinG, mat, life }
-const trailP = makeTrailPool();   // プレイヤー側（デモ対戦ではCPU1）
-const trailC = makeTrailPool();   // CPU側（デモ対戦ではCPU2）
+const TRAIL_MAX = 16;          // 同時に残す残像の数
+const TRAIL_LIFE = 0.5;        // 残像が消えるまでの秒数（v43：長めに残す）
+const TRAIL_INTERVAL = 0.03;   // 残像を置く間隔（秒）
+const TRAIL_OPACITY = 0.5;     // 残像の最大の濃さ（v43：強めに）
+function makeTrailPool(color){ return { ghosts: [], key: '', timer: 0, color }; }   // ghosts: { obj, spinG, mat, life }
+const trailP = makeTrailPool(0x3fa9ff);   // プレイヤー側＝青い残像（デモ対戦ではCPU1）
+const trailC = makeTrailPool(0xff4040);   // CPU側＝赤い残像（デモ対戦ではCPU2）
 
 function clearTrailPool(pool){
   if (!pool){ clearTrailPool(trailP); clearTrailPool(trailC); return; }
@@ -3333,7 +3336,7 @@ function ensureTrailPool(pool, sel, side){
   pool.key = key;
   for (let i = 0; i < TRAIL_MAX; i++){
     const obj = buildTopMesh(sel, side);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ color: pool.color, transparent: true, opacity: 0, depthWrite: false });
     obj.traverse(o => {
       if (o.isMesh){
         o.material.dispose();   // buildTopMesh が作ったマテリアルは使わないので破棄
