@@ -178,9 +178,8 @@
   /* v37: 勝敗表示は格ゲー風に大きく太く（You Win! / You Lose...）。勝ちは朱、負けは藍 */
   #result-card{ max-width:92vw; }
   #result-title{ font-size:48px; font-weight:900; font-style:italic; letter-spacing:.01em;
-    white-space:nowrap; margin:0 0 6px; color:#c0451f; text-shadow:0 3px 0 rgba(124,45,18,.30); }
+    white-space:nowrap; margin:0 0 22px; color:#c0451f; text-shadow:0 3px 0 rgba(124,45,18,.30); }
   #result-title.lose{ color:#2e4a7a; text-shadow:0 3px 0 rgba(23,38,66,.30); }
-  #result-reason{ margin:0 0 22px; font-size:14px; color:#7a5a36; }
   #result-card .btns{ display:flex; flex-direction:row; gap:12px; }
   #result-card .btns .btn{ flex:1 1 0; white-space:nowrap; padding-left:10px; padding-right:10px; }
 </style>
@@ -250,7 +249,6 @@
 <div id="screen-result" class="screen">
   <div id="result-card">
     <p id="result-title">You Win!</p>
-    <p id="result-reason"></p>
     <div class="btns" id="result-btns">
       <button id="rematch-btn" class="btn">再戦</button>
       <button id="rebuild-btn" class="btn sub">組み立てへ</button>
@@ -1622,17 +1620,14 @@ function endBattle(win, reason, delayMs = 700){
   if (phase === 'done') return;
   phase = 'done';
   const titleEl = document.getElementById('result-title');
-  const reasonEl = document.getElementById('result-reason');
   if (demoMode){
     // デモ対戦では勝った側のCPU名で結果を表示する（決着は常に接触による とどめ）
     titleEl.textContent = win ? 'CPU1 Win!' : 'CPU2 Win!';
     titleEl.classList.remove('lose');
-    reasonEl.textContent = 'とどめの一撃！';
   } else {
     // v37: 格ゲー風の勝敗表示。負けの時だけ藍色（.lose）にする
     titleEl.textContent = win ? 'You Win!' : 'You Lose...';
     titleEl.classList.toggle('lose', !win);
-    reasonEl.textContent = win ? 'とどめの一撃！' : 'とどめを 刺されてしまった';
   }
   setTimeout(() => {
     if (screen === 'battle'){
