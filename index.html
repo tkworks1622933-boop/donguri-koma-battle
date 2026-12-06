@@ -2031,8 +2031,8 @@ function poseFinishCamera(){
    結果カードを出す。
    敗者がプレイヤー側でも同じコード（勝者・敗者の役割ベース）で鏡像になる */
 
-const MOVIE_DUR = 4.15;                             // ムービー全体の長さ（秒）
-const MOVIE_SEG_DURS = [0.95, 0.95, 1.05, 1.20];    // 真上／真横／真後ろ／背後への周回ズーム
+const MOVIE_DUR = 3.20;                             // ムービー全体の実時間（秒）。v41：1・2カメ倍速のため SEG_DURS の単純合計（4.15）より短い
+const MOVIE_SEG_DURS = [0.95, 0.95, 1.05, 1.20];    // 真上／真横／真後ろ／背後への周回ズーム（1・2カメは倍速再生されるので実時間は半分）
 /* v40：ダッシュの緩急（格ゲー・アニメ演出の定石：溜め→止め→解放）。
    加速しながら接近し、接触まで残り MOVIE_TAME_DIST を切るとスロー（溜め）に
    入り、MOVIE_SLAM_DIST を切ると加速して激突する。激突時はヒットストップ
@@ -2397,8 +2397,11 @@ function updateMovie(dt){
   const s = finishSeq, m = movieState;
   if (!s || s.done || !m) return;
   m.t += dt;
-  m.segT += dt;
-  if (m.shakeT > 0) m.shakeT -= dt;
+  // v41：1・2カメは倍速再生（尺を半分にし、演出ごと2倍速で進める）。3カメ以降は等速
+  const speedK = m.seg <= 1 ? 2 : 1;
+  const mdt = dt * speedK;
+  m.segT += mdt;
+  if (m.shakeT > 0) m.shakeT -= mdt;
   while (m.seg < 3 && m.segT >= MOVIE_SEG_DURS[m.seg]){
     m.segT -= MOVIE_SEG_DURS[m.seg];
     setupMovieSeg(m.seg + 1);
@@ -2406,7 +2409,7 @@ function updateMovie(dt){
   const W = m.winnerMesh, L = m.loserMesh;
   const gap = m.wRad + m.lRad;
   const frozen = m.freeze > 0;
-  if (m.freeze > 0) m.freeze -= dt;
+  if (m.freeze > 0) m.freeze -= mdt;
   let vortexActive = false;
 
   if (m.seg <= 2){
@@ -2429,12 +2432,12 @@ function updateMovie(dt){
       if (remain < MOVIE_TAME_DIST && remain > MOVIE_SLAM_DIST) ts = 0.30;   // 溜め
       else if (remain <= MOVIE_SLAM_DIST) ts = 1.75;                          // 解放
       const spinScale = frozen ? 0 : (ts === 0.30 ? 0.35 : 1);
-      W.userData.spinG.rotation.y += m.wSpinDir * 22 * dt * spinScale;
-      L.userData.spinG.rotation.y += m.lSpinDir * 18 * dt * spinScale;
+      W.userData.spinG.rotation.y += m.wSpinDir * 22 * mdt * spinScale;
+      L.userData.spinG.rotation.y += m.lSpinDir * 18 * mdt * spinScale;
       if (!frozen && m.segT > 0.10){
         vortexActive = true;
-        m.dashSpeed = Math.min(MOVIE_DASH_VMAX, m.dashSpeed + MOVIE_DASH_ACCEL * dt * ts);
-        const step = m.dashSpeed * dt * ts;
+        m.dashSpeed = Math.min(MOVIE_DASH_VMAX, m.dashSpeed + MOVIE_DASH_ACCEL * mdt * ts);
+        const step = m.dashSpeed * mdt * ts;
         if (step >= remain){
           W.position.z = L.position.z - dir * gap;
           W.position.y = movieGroundY(W.position.x, W.position.z);
@@ -2446,32 +2449,32 @@ function updateMovie(dt){
       }
     } else if (m.seg === 2){
       if (!frozen){
-        W.userData.spinG.rotation.y += m.wSpinDir * 22 * dt;
+        W.userData.spinG.rotation.y += m.wSpinDir * 22 * mdt;
         // 敗者は倒れず、場外まで吹き飛ばされる（v25）。発射の瞬間にもう一段バースト
         if (!m.flight){
           m.flight = { vx: MOVIE_FLY_VX, vy: MOVIE_FLY_VY, vz: MOVIE_FLY_VZ, tumble: 0 };
           spawnMovieBurst(L.position.x, L.position.y + 0.7, L.position.z, m.burstColor, 1.2);
           spawnMovieSparks(L.position.x, L.position.y + 0.7, L.position.z, 30);
         }
-        stepMovieFlight(dt);
+        stepMovieFlight(mdt);
       }
     } else if (!frozen){
       // seg0/1：敗者は激突の勢いで進行方向へ滑って止まる
-      W.userData.spinG.rotation.y += m.wSpinDir * 22 * dt;
-      L.position.z += dir * m.loserSlide * dt;
+      W.userData.spinG.rotation.y += m.wSpinDir * 22 * mdt;
+      L.position.z += dir * m.loserSlide * mdt;
       L.position.y = movieGroundY(L.position.x, L.position.z);
-      m.loserSlide *= Math.exp(-4.5 * dt);
-      L.userData.spinG.rotation.y += m.lSpinDir * m.loserSpinRate * dt;
-      m.loserSpinRate *= Math.exp(-3 * dt);
+      m.loserSlide *= Math.exp(-4.5 * mdt);
+      L.userData.spinG.rotation.y += m.lSpinDir * m.loserSpinRate * mdt;
+      m.loserSpinRate *= Math.exp(-3 * mdt);
     }
   } else {
     // 周回ズーム：勝者はその場で回り続ける。敗者は画面外で飛び続ける
-    W.userData.spinG.rotation.y += m.wSpinDir * 15 * dt;
-    if (m.flight) stepMovieFlight(dt);
+    W.userData.spinG.rotation.y += m.wSpinDir * 15 * mdt;
+    if (m.flight) stepMovieFlight(mdt);
   }
-  updateMovieTrail(dt, vortexActive);
-  updateMovieVortex(dt, vortexActive, W.position.x, W.position.y, W.position.z, m.vortexRgb);
-  updateMovieFX(dt);
+  updateMovieTrail(mdt, vortexActive);
+  updateMovieVortex(mdt, vortexActive, W.position.x, W.position.y, W.position.z, m.vortexRgb);
+  updateMovieFX(mdt);
   if (m.t >= MOVIE_DUR) completeFinish();
 }
 
