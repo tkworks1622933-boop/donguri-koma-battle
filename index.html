@@ -175,9 +175,14 @@
     background-size:auto, cover, 256px 256px, 256px 256px, auto;
     background-position:0 0, center, 0 0, 0 0, 0 0;
     box-shadow:0 12px 32px rgba(60,35,10,.35); max-width:84vw; }
-  #result-title{ font-size:38px; font-weight:800; margin:0 0 6px; color:#6e4520; }
+  /* v37: 勝敗表示は格ゲー風に大きく太く（You Win! / You Lose...）。勝ちは朱、負けは藍 */
+  #result-card{ max-width:92vw; }
+  #result-title{ font-size:48px; font-weight:900; font-style:italic; letter-spacing:.01em;
+    white-space:nowrap; margin:0 0 6px; color:#c0451f; text-shadow:0 3px 0 rgba(124,45,18,.30); }
+  #result-title.lose{ color:#2e4a7a; text-shadow:0 3px 0 rgba(23,38,66,.30); }
   #result-reason{ margin:0 0 22px; font-size:14px; color:#7a5a36; }
-  #result-card .btns{ display:flex; flex-direction:column; gap:12px; align-items:center; }
+  #result-card .btns{ display:flex; flex-direction:row; gap:12px; }
+  #result-card .btns .btn{ flex:1 1 0; white-space:nowrap; padding-left:10px; padding-right:10px; }
 </style>
 </head>
 <body>
@@ -244,11 +249,11 @@
 <!-- 結果 -->
 <div id="screen-result" class="screen">
   <div id="result-card">
-    <p id="result-title">勝ち！</p>
+    <p id="result-title">You Win!</p>
     <p id="result-reason"></p>
     <div class="btns" id="result-btns">
-      <button id="rematch-btn" class="btn">もう一度</button>
-      <button id="rebuild-btn" class="btn sub">組み立てに戻る</button>
+      <button id="rematch-btn" class="btn">再戦</button>
+      <button id="rebuild-btn" class="btn sub">組み立てへ</button>
     </div>
   </div>
 </div>
@@ -1620,10 +1625,13 @@ function endBattle(win, reason, delayMs = 700){
   const reasonEl = document.getElementById('result-reason');
   if (demoMode){
     // デモ対戦では勝った側のCPU名で結果を表示する（決着は常に接触による とどめ）
-    titleEl.textContent = win ? 'CPU1 の勝ち！' : 'CPU2 の勝ち！';
+    titleEl.textContent = win ? 'CPU1 Win!' : 'CPU2 Win!';
+    titleEl.classList.remove('lose');
     reasonEl.textContent = 'とどめの一撃！';
   } else {
-    titleEl.textContent = win ? '勝ち！' : '負け…';
+    // v37: 格ゲー風の勝敗表示。負けの時だけ藍色（.lose）にする
+    titleEl.textContent = win ? 'You Win!' : 'You Lose...';
+    titleEl.classList.toggle('lose', !win);
     reasonEl.textContent = win ? 'とどめの一撃！' : 'とどめを 刺されてしまった';
   }
   setTimeout(() => {
