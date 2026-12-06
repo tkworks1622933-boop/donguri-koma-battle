@@ -1297,6 +1297,108 @@ function updateVortex(dt){
   updateVortexSys(vortexC, fighters.cpu, cpuBoostMult(), dt);
 }
 
+/* --- v42：ブースト中の炎オーラ ---
+   コマの足元から炎のパーティクルが渦巻いて立ち上り、全身を包む。
+   色は陣営色：プレイヤー側＝青炎、CPU側＝赤炎。根元は白熱色→中間色→
+   先端色のグラデーションで加算ブレンド。強さはブーストのフェードに連動する */
+function makeFlameTexture(){
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.4, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const FLAME_MAX = 130;
+function makeFlames(hot, mid, tip){
+  const pos = new Float32Array(FLAME_MAX * 3);
+  const col = new Float32Array(FLAME_MAX * 3);
+  const dat = [];
+  for (let i = 0; i < FLAME_MAX; i++){
+    pos[i * 3 + 1] = -999;
+    dat.push({ ang: 0, rad: 0.3, h: 0, va: 8, vh: 2.5, life: 0, maxLife: 1 });
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.34, map: flameTex, vertexColors: true, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  points.frustumCulled = false;
+  battleScene.add(points);
+  return { pos, col, dat, geo, cursor: 0, acc: 0, hot, mid, tip };
+}
+const flameTex = makeFlameTexture();
+const flamesP = makeFlames([1.0, 0.97, 0.90], [0.35, 0.62, 1.0], [0.10, 0.22, 0.80]);   // 青炎
+const flamesC = makeFlames([1.0, 0.95, 0.78], [1.0, 0.44, 0.14], [0.80, 0.08, 0.04]);   // 赤炎
+
+/* 炎の強さ：発動中は1、フェード中は倍率の戻り具合に比例（0〜1） */
+function boostIntensity(bs, mult){
+  if (mult <= 1) return 0;
+  if (nowS() < bs.endT) return 1;
+  return BOOST_MULT > 1 ? Math.min(1, (mult - 1) / (BOOST_MULT - 1)) : 0;
+}
+
+function updateFlameSys(sys, f, intensity, dt){
+  if (intensity > 0 && phase === 'fight' && f && f.launched){
+    sys.acc += dt * 85 * intensity;
+    while (sys.acc >= 1){
+      sys.acc -= 1;
+      const d = sys.dat[sys.cursor]; sys.cursor = (sys.cursor + 1) % FLAME_MAX;
+      d.ang = Math.random() * Math.PI * 2;
+      d.rad = f.stats.radius * (0.45 + Math.random() * 0.55);
+      d.h = 0;
+      d.va = 6 + Math.random() * 5;      // 渦巻きの角速度
+      d.vh = 2.1 + Math.random() * 1.3;  // 上昇速度（寿命と合わせて高さ1.6前後まで届く）
+      d.maxLife = d.life = 0.45 + Math.random() * 0.25;
+    }
+  }
+  const bx = f ? f.x : 0, bz = f ? f.z : 0;
+  const by = f ? bowlY(Math.min(Math.hypot(bx, bz), ARENA_R + 0.6)) : 0;
+  for (let i = 0; i < FLAME_MAX; i++){
+    const d = sys.dat[i];
+    if (d.life <= 0) continue;
+    d.life -= dt;
+    if (d.life <= 0){
+      sys.pos[i * 3 + 1] = -999;
+      sys.col[i * 3] = sys.col[i * 3 + 1] = sys.col[i * 3 + 2] = 0;
+      continue;
+    }
+    d.ang += d.va * dt;
+    d.h += d.vh * dt;
+    const rr = Math.max(0.05, d.rad * (1 - d.h * 0.36));   // 上に行くほど細く（炎の錐形）
+    sys.pos[i * 3]     = bx + Math.cos(d.ang) * rr;
+    sys.pos[i * 3 + 1] = by + 0.04 + d.h;
+    sys.pos[i * 3 + 2] = bz + Math.sin(d.ang) * rr;
+    const k = d.life / d.maxLife;   // 1＝生まれたて（根元）→ 0＝消え際（先端）
+    let r, g, b;
+    if (k > 0.55){
+      const u = (1 - k) / 0.45;
+      r = sys.hot[0] + (sys.mid[0] - sys.hot[0]) * u;
+      g = sys.hot[1] + (sys.mid[1] - sys.hot[1]) * u;
+      b = sys.hot[2] + (sys.mid[2] - sys.hot[2]) * u;
+    } else {
+      const u = (0.55 - k) / 0.55;
+      r = sys.mid[0] + (sys.tip[0] - sys.mid[0]) * u;
+      g = sys.mid[1] + (sys.tip[1] - sys.mid[1]) * u;
+      b = sys.mid[2] + (sys.tip[2] - sys.mid[2]) * u;
+    }
+    const fade = 0.30 + 0.70 * k;
+    sys.col[i * 3] = r * fade; sys.col[i * 3 + 1] = g * fade; sys.col[i * 3 + 2] = b * fade;
+  }
+  sys.geo.attributes.position.needsUpdate = true;
+  sys.geo.attributes.color.needsUpdate = true;
+}
+
+function updateFlames(dt){
+  if (!fighters) return;
+  updateFlameSys(flamesP, fighters.player, boostIntensity(boostP, currentBoostMult()), dt);
+  updateFlameSys(flamesC, fighters.cpu, boostIntensity(boostC, cpuBoostMult()), dt);
+}
+
 /* --- 画面シェイクとヒットストップ --- */
 let shakeAmp = 0, shakeT = 0, shakeDur = 0.2;
 function addShake(amp, dur){
@@ -1370,6 +1472,7 @@ function updateFX(dt){
   updateRings(dt);
   updateBursts(dt);
   updateVortex(dt);
+  updateFlames(dt);
 }
 
 /* ================= 画面遷移 ================= */
@@ -3196,19 +3299,21 @@ function tryCpuBoost(f, o, bs, dt){
 }
 
 /* --- ブースト中の残像（簡素版） ---
-   ブースト中のプレイヤーのコマのゴーストを薄く残すだけの軽い演出。
+   ブースト中のコマのゴーストを薄く残すだけの軽い演出。
    ゴーストはプール化し（組み立てが変わったら作り直す）、個別マテリアルの
-   opacity でフェードさせる。重いパーティクル類は使わない */
+   opacity でフェードさせる。重いパーティクル類は使わない。
+   v42：プレイヤー専用だったのを両者分に拡張（CPUのブーストも読めるように） */
 const TRAIL_MAX = 12;          // 同時に残す残像の数
 const TRAIL_LIFE = 0.35;       // 残像が消えるまでの秒数
 const TRAIL_INTERVAL = 0.04;   // 残像を置く間隔（秒）
 const TRAIL_OPACITY = 0.30;    // 残像の最大の濃さ
-let trailGhosts = [];          // { obj, spinG, mat, life }
-let trailKey = '';
-let trailTimer = 0;
+function makeTrailPool(){ return { ghosts: [], key: '', timer: 0 }; }   // ghosts: { obj, spinG, mat, life }
+const trailP = makeTrailPool();   // プレイヤー側（デモ対戦ではCPU1）
+const trailC = makeTrailPool();   // CPU側（デモ対戦ではCPU2）
 
-function clearTrailPool(){
-  for (const g of trailGhosts){
+function clearTrailPool(pool){
+  if (!pool){ clearTrailPool(trailP); clearTrailPool(trailC); return; }
+  for (const g of pool.ghosts){
     battleScene.remove(g.obj);
     g.obj.traverse(o => {
       if (o.geometry) o.geometry.dispose();
@@ -3216,17 +3321,18 @@ function clearTrailPool(){
     });
     g.mat.dispose();
   }
-  trailGhosts = [];
-  trailKey = '';
+  pool.ghosts = [];
+  pool.key = '';
+  pool.timer = 0;
 }
 
-function ensureTrailPool(sel){
+function ensureTrailPool(pool, sel, side){
   const key = JSON.stringify(sel);
-  if (key === trailKey && trailGhosts.length) return;
-  clearTrailPool();
-  trailKey = key;
+  if (key === pool.key && pool.ghosts.length) return;
+  clearTrailPool(pool);
+  pool.key = key;
   for (let i = 0; i < TRAIL_MAX; i++){
-    const obj = buildTopMesh(sel, 'player');
+    const obj = buildTopMesh(sel, side);
     const mat = new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0, depthWrite: false });
     obj.traverse(o => {
       if (o.isMesh){
@@ -3238,37 +3344,42 @@ function ensureTrailPool(sel){
     });
     obj.visible = false;
     battleScene.add(obj);
-    trailGhosts.push({ obj, spinG: obj.userData.spinG, mat, life: 0 });
+    pool.ghosts.push({ obj, spinG: obj.userData.spinG, mat, life: 0 });
   }
 }
 
-function updateTrail(dt){
-  const P = fighters && fighters.player;
-  const boosting = !demoMode && phase === 'fight' && P && P.launched && currentBoostMult() > 1;
+function updateTrailSys(pool, f, mult, side, dt){
+  const boosting = phase === 'fight' && f && f.launched && mult > 1;
   if (boosting){
-    ensureTrailPool(P.sel);
-    trailTimer -= dt;
-    if (trailTimer <= 0){
-      trailTimer = TRAIL_INTERVAL;
-      const slot = trailGhosts.find(g => g.life <= 0) || trailGhosts[0];
+    ensureTrailPool(pool, f.sel, side);
+    pool.timer -= dt;
+    if (pool.timer <= 0){
+      pool.timer = TRAIL_INTERVAL;
+      const slot = pool.ghosts.find(g => g.life <= 0) || pool.ghosts[0];
       if (slot){
         // 本体の表示姿勢（位置・傾き・自転）をそのまま写す
-        slot.obj.position.copy(P.mesh.position);
-        slot.obj.rotation.copy(P.mesh.rotation);
-        if (slot.spinG && P.mesh.userData.spinG) slot.spinG.rotation.y = P.mesh.userData.spinG.rotation.y;
+        slot.obj.position.copy(f.mesh.position);
+        slot.obj.rotation.copy(f.mesh.rotation);
+        if (slot.spinG && f.mesh.userData.spinG) slot.spinG.rotation.y = f.mesh.userData.spinG.rotation.y;
         slot.life = TRAIL_LIFE;
         slot.obj.visible = true;
       }
     }
   } else {
-    trailTimer = 0;
+    pool.timer = 0;
   }
-  for (const g of trailGhosts){
+  for (const g of pool.ghosts){
     if (g.life <= 0) continue;
     g.life -= dt;
     if (g.life <= 0){ g.obj.visible = false; g.mat.opacity = 0; continue; }
     g.mat.opacity = TRAIL_OPACITY * (g.life / TRAIL_LIFE);
   }
+}
+
+function updateTrail(dt){
+  if (!fighters) return;
+  updateTrailSys(trailP, fighters.player, currentBoostMult(), 'player', dt);
+  updateTrailSys(trailC, fighters.cpu, cpuBoostMult(), 'cpu', dt);
 }
 
 /* --- 衝突タイミング用のタップ記録（バトル中、画面のどこでもよい） --- */
