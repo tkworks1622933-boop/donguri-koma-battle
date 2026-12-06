@@ -90,15 +90,7 @@
     padding:10px 12px; box-shadow:0 4px 14px rgba(110,69,32,.15);
     pointer-events:none;
   }
-  #stats-panel .stats{ display:flex; flex-direction:column; gap:7px; }
-  #stats-panel .stat{ display:flex; align-items:center; gap:7px; font-size:12px; }
-  #stats-panel .slabel{ width:3.9em; flex:none; white-space:nowrap; color:#7a5a36; font-weight:700; }
-  #stats-panel .marks{ display:flex; align-items:center; flex-wrap:wrap; row-gap:2px; }
-  #stats-panel .ic{ color:var(--accent); line-height:1; }
-  #stats-panel .ic.s10{ font-size:16px; }
-  #stats-panel .ic.s5{ font-size:12.5px; }
-  #stats-panel .ic.s1{ font-size:9.5px; }
-  #stats-panel .icgap{ width:5px; flex:none; }
+  #stats-panel svg{ display:block; width:100%; height:auto; }
   #build-panel .btn{ width:100%; margin-top:12px; }
 
   /* ---------- バトル ---------- */
@@ -268,73 +260,78 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
    st: こうげき(atk) / たいりょく(hp) / スピード(spd) への寄与。
    パンツはどれも合計12、本体はどれも合計18で、同種パーツに優劣はなく配分だけが違う。
    オプションは±0の付け替え（shift）：指定ステータスへ点を移動するだけで合計は変わらない。
-   よって、どの組み合わせでも3ステータスの合計は常に30になる。
+   よって、どの組み合わせでも5ステータスの合計は常に50になる（v39で3種・合計30から拡張）。
    つまようじ（軸）は全コマ共通の見た目として刺さったまま残り、パーツとしては選ばない */
 /* パンツ（帽子＝殻斗）。pts は「被せ位置での実の半径＝1」を基準にした回転体プロファイル
    （yは被せ位置からの高さ）。kind: 'scales'=ウロコ模様 / 'shaggy'=棘・モジャモジャの分厚い帽子 /
    'petal'=花びらのように下に広がる / 'stripes'=縦じま模様。topY はプロファイルの最高点 */
 const PANTS = {
-  uroko:      { name:'つぶつぶ',     st:{ atk:4, hp:4, spd:4 }, col:0x7a5230, rough:0.95, kind:'scales',  topY:0.45,
+  uroko:      { name:'つぶつぶ',     st:{ pow:4, stam:4, spd:4, bst:4, wgt:4 }, col:0x7a5230, rough:0.95, kind:'scales',  topY:0.45,
     pts:[[1.00,0.00],[1.10,0.05],[1.14,0.13],[1.06,0.24],[0.88,0.33],[0.60,0.40],[0.28,0.44],[0.001,0.45]] },
-  togetoge:   { name:'とげとげ',     st:{ atk:8, hp:2, spd:2 }, col:0x5d4020, rough:1.00, kind:'shaggy',  topY:0.48,
+  togetoge:   { name:'とげとげ',     st:{ pow:11, stam:2, spd:2, bst:2, wgt:3 }, col:0x5d4020, rough:1.00, kind:'shaggy',  topY:0.48,
     pts:[[1.02,0.00],[1.12,0.06],[1.14,0.16],[1.04,0.28],[0.84,0.38],[0.55,0.44],[0.24,0.47],[0.001,0.48]] },
-  tulip:      { name:'ひらひら',     st:{ atk:2, hp:8, spd:2 }, col:0x96502a, rough:0.80, kind:'petal',   topY:0.42,
+  tulip:      { name:'ひらひら',     st:{ pow:2, stam:11, spd:2, bst:3, wgt:2 }, col:0x96502a, rough:0.80, kind:'petal',   topY:0.42,
     pts:[[1.18,-0.20],[1.10,-0.08],[1.00,0.00],[1.02,0.10],[0.94,0.22],[0.74,0.32],[0.45,0.39],[0.001,0.42]] },
-  shimashima: { name:'しましま',     st:{ atk:2, hp:2, spd:8 }, col:0x6e4f2c, rough:0.90, kind:'stripes', topY:0.43,
+  shimashima: { name:'しましま',     st:{ pow:2, stam:2, spd:10, bst:3, wgt:3 }, col:0x6e4f2c, rough:0.90, kind:'stripes', topY:0.43,
     pts:[[1.00,0.00],[1.08,0.05],[1.10,0.14],[1.00,0.25],[0.82,0.34],[0.55,0.40],[0.001,0.43]] },
 };
 /* 本体は帽子なしの「実」だけの形。nutPts は単位空間（高さ1.40基準）の回転体プロファイル。
    capY/capR: パンツを被せる高さと、その高さでの実の半径。パンツはこの半径に合わせて付くので、
    どのパンツ×本体の組み合わせでも帽子が実の幅に合い、見た目が破綻しない */
 const BODIES = {
-  maru: { name:'丸', sx:0.80, sy:1.32, mass:1.00, st:{ atk:6, hp:6, spd:6 },
+  maru: { name:'丸', sx:0.80, sy:1.32, mass:1.00, st:{ pow:6, stam:6, spd:6, bst:6, wgt:6 },
     nutCol:0xc99047, nutRough:0.25, capY:1.02, capR:0.92,
     nutPts:[[0.001,0.00],[0.22,0.03],[0.45,0.10],[0.68,0.24],[0.84,0.44],[0.93,0.66],[0.95,0.86],[0.90,1.02],[0.78,1.12],[0.60,1.17]] },
-  futo: { name:'太', sx:1.14, sy:1.51, mass:1.15, st:{ atk:5, hp:8, spd:5 },
+  futo: { name:'太', sx:1.14, sy:1.51, mass:1.15, st:{ pow:6, stam:10, spd:3, bst:3, wgt:8 },
     nutCol:0x9e6527, nutRough:0.70, capY:0.76, capR:0.95,
     nutPts:[[0.001,0.00],[0.34,0.02],[0.62,0.07],[0.85,0.18],[0.97,0.36],[1.00,0.55],[0.97,0.72],[0.86,0.84],[0.70,0.90]] },
-  hoso: { name:'細', sx:0.68, sy:1.46, mass:0.80, st:{ atk:3, hp:3, spd:12 },
+  hoso: { name:'細', sx:0.68, sy:1.46, mass:0.80, st:{ pow:3, stam:3, spd:13, bst:8, wgt:3 },
     nutCol:0xb57a38, nutRough:0.25, capY:1.02, capR:0.92,
     nutPts:[[0.001,0.00],[0.22,0.03],[0.45,0.10],[0.68,0.24],[0.84,0.44],[0.93,0.66],[0.95,0.86],[0.90,1.02],[0.78,1.12],[0.60,1.17]] },
 };
 const OPTIONS = {
   none:  { name:'なし',   mass:1.00, shift:null },
-  toge:  { name:'トゲ',   mass:1.05, shift:{ to:'atk', amount:9 } },
+  toge:  { name:'トゲ',   mass:1.05, shift:{ to:'pow', amount:8 } },
   ring:  { name:'リング', mass:1.10, shift:{ to:'spd', amount:5 } },
-  omori: { name:'おもり', mass:1.35, shift:{ to:'hp',  amount:9 } },
+  omori: { name:'おもり', mass:1.35, shift:{ to:'stam',  amount:8 } },
 };
+/* v39: ステータスは5種（パワー／スタミナ／スピード／ブースト／ウエイト）。
+   col はレーダーチャートのラベル色 */
 const STAT_KEYS = [
-  ['atk','こうげき'], ['hp','たいりょく'], ['spd','スピード'],
+  ['pow','パワー', '#c0451f'], ['stam','スタミナ', '#2e4a7a'], ['spd','スピード', '#a8741a'],
+  ['wgt','ウエイト', '#5e3b1b'], ['bst','ブースト', '#cc6a1e'],
 ];
 
 function calcStats(sel){
   const a = PANTS[sel.pants], b = BODIES[sel.body], o = OPTIONS[sel.option];
   const st = {};
   for (const [k] of STAT_KEYS){
-    st[k] = a.st[k] + b.st[k];   // パンツ＋本体の素の合計（常に30）
+    st[k] = a.st[k] + b.st[k];   // パンツ＋本体の素の合計（v39: 常に50）
   }
-  // オプションの付け替え：他の2ステータスから半分ずつを目安に、ある分だけ取る。
-  // 片方が足りなければもう片方から取るので、合計は変わらずマイナスにもならない。
-  // ただし各ステータスに最低1は残す：移動元からは（現在の値 − 1）までしか取らない。
-  // 両方の移動元を合わせても足りない場合は、取れる分だけ移動する（合計は保たれる）
+  // オプションの付け替え：対象以外の全ステータスから均等に（1ずつ巡回）取る。
+  // 各ステータスに最低1は残すので、取れる分だけ移動する（合計は常に保たれる）
   if (o.shift){
     const { to, amount } = o.shift;
     const others = STAT_KEYS.map(([k]) => k).filter(k => k !== to);
-    const availA = Math.max(0, st[others[0]] - 1);
-    const availB = Math.max(0, st[others[1]] - 1);
-    let takeA = Math.min(availA, Math.ceil(amount / 2));
-    let takeB = Math.min(availB, amount - takeA);
-    takeA = Math.min(availA, amount - takeB);   // Bが足りなければAから追加で取る
-    st[others[0]] -= takeA;
-    st[others[1]] -= takeB;
-    st[to] += takeA + takeB;
+    let left = amount;
+    while (left > 0){
+      let took = false;
+      for (const k of others){
+        if (left <= 0) break;
+        if (st[k] > 1){ st[k]--; left--; took = true; }
+      }
+      if (!took) break;
+    }
+    st[to] += amount - left;
   }
   return {
     st,
-    atkMult: 0.45 + 0.05 * st.atk,    // 衝突で与えるダメージの倍率
-    maxSpin: 30 + 6 * st.hp,          // 最大体力（スピンの上限）
-    spdMult: 0.70 + 0.032 * st.spd,   // そのコマ個別の速度倍率
-    mass: b.mass * o.mass,        // 軸（つまようじ）は全コマ共通なので質量は本体×オプションのみ
+    powMult: 0.45 + 0.05 * st.pow,     // 衝突で与えるダメージの倍率
+    maxSpin: 30 + 6 * st.stam,         // 最大体力（スピンの上限）
+    spdMult: 0.70 + 0.032 * st.spd,    // そのコマ個別の速度倍率
+    boostDur: 2.5 + 0.25 * st.bst,     // ブースト持続時間（秒）。ゲージ容量もこれに連動する
+    // 実効質量：本体×オプション×ウエイト倍率。衝突インパルスの質量比と発射速度に効く
+    mass: b.mass * o.mass * (0.70 + 0.03 * st.wgt),
     radius: b.sx,                 // 基準半径1 × 本体の横スケール
   };
 }
@@ -939,8 +936,7 @@ const PACE_CAP = 2.0;       // ペース倍率の上限
 let BOOST_MULT = 30;        // ブースト倍率（デバッグ入力の初期値）。v29: 効き方は「摩擦を 1/N に弱める＋駆動力（周回ドライブ・最低速度の押し出し・引き寄せ）にも倍率をそのまま掛ける（圧縮なし）＋遠心力補正」。異常に大きな倍率では挙動も異常になるのが仕様（調整は倍率の値そのもので行う）。組み立て画面のデバッグ入力で上書きされる
 const BOOST_FADE = 1.0;     // 発動が切れた後、通常速度へ戻るまでにかける秒数
 const BOOST_DMG = 2;        // ブースト発動中にジャストの勝敗がついたときのダメージ倍率（発動中ずっと有効）
-const BOOST_GAUGE_MAX = 5.0;   // ブーストゲージの容量（発動で全消費する）
-const BOOST_DURATION = BOOST_GAUGE_MAX;  // ブーストの発動時間（固定・プレイヤーは調整できない）。発動でゲージ全消費なので容量と同じ5秒
+const BOOST_GAUGE_MAX = 5.0;   // ブーストゲージ容量の既定値（バランス型＝ブースト10の持続時間）。v39: 実際の容量は各コマのブーストステータスで決まる持続時間（stats.boostDur）
 const BOOST_RECOVER_RATE = 0.75;  // ゲージ回復の遅さ（減った分のこの倍の時間をかけて戻る）。v30: 1.5→0.75に半減（全消費で3.75秒）
 const BOOST_COOLDOWN = 0.5;    // ゲージがMaxに戻ってから再使用できるまでの秒数。v30: 1.0→0.5に半減
 const BOOST_PULL = 6.0;        // ブースト中の引き寄せ加速度の係数（相手方向）。v29: 実際の加速度は BOOST_PULL × (倍率-1)（正規化なし）。倍率30で 174、テンション最大4.0や序盤ブースト1.5よりはるかに強い
@@ -1402,29 +1398,43 @@ function refreshPreview(){
   updateStats();
 }
 
-// 値→アイコン列の変換（額面方式）：★＝10、◆＝5、▶＝1。
-// 大きさで格が伝わるよう、★＞◆＞▶ の順にフォントサイズを変えてある（CSS側）
-function statIcons(v){
-  const groups = [];
-  const tens  = Math.floor(v / 10);
-  const fives = Math.floor((v % 10) / 5);
-  const ones  = v % 5;
-  if (tens)  groups.push(`<span class="ic s10">${'★'.repeat(tens)}</span>`);
-  if (fives) groups.push(`<span class="ic s5">${'◆'.repeat(fives)}</span>`);
-  if (ones)  groups.push(`<span class="ic s1">${'▶'.repeat(ones)}</span>`);
-  return groups.join('<span class="icgap"></span>');
+/* v39: ステータス表示は五角形レーダーチャート（軸の最大30）。
+   軸の並びは上から時計回りに パワー／スタミナ／スピード／ウエイト／ブースト（STAT_KEYS の順）。
+   頂点のドットとラベルは各ステータスの色、値ポリゴンは朱 */
+const RADAR_MAX = 30;
+function radarSVG(st){
+  const cx = 105, cy = 80, R = 44;
+  const axisPt = (i, v) => {
+    const a = (-90 + i * 72) * Math.PI / 180;
+    const r = R * Math.min(1, v / RADAR_MAX);
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  };
+  const ring = f => STAT_KEYS.map((_, i) => {
+    const a = (-90 + i * 72) * Math.PI / 180;
+    return (cx + R * f * Math.cos(a)).toFixed(1) + ',' + (cy + R * f * Math.sin(a)).toFixed(1);
+  }).join(' ');
+  let s = '<svg viewBox="0 0 210 160" xmlns="http://www.w3.org/2000/svg">';
+  for (const f of [1, 2 / 3, 1 / 3])
+    s += `<polygon points="${ring(f)}" fill="none" stroke="rgba(110,69,32,${f === 1 ? 0.35 : 0.18})" stroke-width="1"/>`;
+  const valPts = STAT_KEYS.map(([k], i) => axisPt(i, st[k]).map(n => n.toFixed(1)).join(',')).join(' ');
+  s += `<polygon points="${valPts}" fill="rgba(192,69,31,0.30)" stroke="#c0451f" stroke-width="2" stroke-linejoin="round"/>`;
+  STAT_KEYS.forEach(([k, label, col], i) => {
+    const [vx, vy] = axisPt(i, RADAR_MAX);
+    const [px, py] = axisPt(i, st[k]);
+    const dx = vx - cx, dy = vy - cy;
+    const anchor = dx > 12 ? 'start' : dx < -12 ? 'end' : 'middle';
+    const lx = vx + (Math.abs(dx) <= 12 ? 0 : Math.sign(dx) * 5);
+    const ly = vy + (dy < -12 ? -4 : dy > 12 ? 11 : 3.5);
+    s += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.6" fill="${col}"/>`;
+    s += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-size="10.5" font-weight="700" fill="${col}">${label} ${st[k]}</text>`;
+  });
+  s += '</svg>';
+  return s;
 }
 
 function updateStats(){
   const { st } = calcStats(selection);
-  const wrap = document.getElementById('stats');
-  wrap.innerHTML = '';
-  for (const [key, label] of STAT_KEYS){
-    const row = document.createElement('div');
-    row.className = 'stat';
-    row.innerHTML = `<span class="slabel">${label}</span><span class="marks">${statIcons(st[key])}</span>`;
-    wrap.appendChild(row);
-  }
+  document.getElementById('stats').innerHTML = radarSVG(st);
 }
 
 function buildChips(containerId, defs, key){
@@ -1513,12 +1523,13 @@ let tension = 0;            // 相殺で貯まるテンション（引き寄せ�
 let drawCount = 0;          // 相殺回数（試合中永続。エスカレーションのカウンタ）
 let paceMult = 1;           // 相殺で上がる移動速度の倍率（両コマ共通・試合中永続）
 /* ブーストの状態はプレイヤー側とCPU側で分けて個別に管理する。
-   startT: 発動した時刻（タップ／AI発動）、endT: 発動が切れる時刻（startT + BOOST_DURATION）、
+   startT: 発動した時刻（タップ／AI発動）、endT: 発動が切れる時刻（startT + gaugeMax＝そのコマのブースト持続時間）、
    gauge: ゲージの残り（秒）。発動中は残り発動時間に連動し、切れたら0から回復する、
    canUse: 再使用できる状態か（回復＋クールタイム完了で true）、
    fullT: ゲージがMaxまで回復した時刻（クールタイムの起点。未回復なら -1） */
-function makeBoostState(){
-  return { startT: -1, endT: -1, gauge: BOOST_GAUGE_MAX, canUse: true, fullT: -1 };
+function makeBoostState(gaugeMax = BOOST_GAUGE_MAX){
+  // v39: ゲージ容量＝そのコマのブースト持続時間（発動で全消費するので、持続時間と容量は同じ値）
+  return { startT: -1, endT: -1, gauge: gaugeMax, gaugeMax, canUse: true, fullT: -1 };
 }
 let boostP = makeBoostState();   // fighters.player 用（デモ対戦ではCPU1）
 let boostC = makeBoostState();   // fighters.cpu 用（デモ対戦ではCPU2）
@@ -1568,8 +1579,8 @@ function startBattle(pBuild = selection){
   phase = 'ready'; charging = false; power = 0; fightTime = 0; cpuTimer = -1;
   tension = 0; firstClash = false; tapTimes = []; pendingClash = null; feedbackUntil = 0;
   drawCount = 0; paceMult = 1;
-  boostP = makeBoostState();
-  boostC = makeBoostState();
+  boostP = makeBoostState(fighters.player.stats.boostDur);
+  boostC = makeBoostState(fighters.cpu.stats.boostDur);
   boostGaugeWrap.classList.remove('using', 'recovering', 'cooldown', 'ready-flash');
   boostGaugeFill.style.width = '100%';
   boostRow.style.display = 'none';
@@ -2869,7 +2880,7 @@ if (P.launched && C.launched){
       if (strength > 0.5) addHitstop(0.06);
       // 与ダメージは攻撃側の「こうげき」倍率だけで決まる（防御・トゲ等の特殊補正は廃止）
       // v20: 素ダメージ全体を CLASH_DMG_SCALE 倍（下限もろとも）
-      const dmg = atkF => Math.max(0.3 * CLASH_DMG_SCALE, atkF.stats.atkMult * impact * CLASH_DMG_SCALE);
+      const dmg = atkF => Math.max(0.3 * CLASH_DMG_SCALE, atkF.stats.powMult * impact * CLASH_DMG_SCALE);
       // スピンダメージは即時適用せず、タップ判定（resolvePendingClash）に委ねる
       registerClash(dmg(C), dmg(P));
     }
@@ -2983,7 +2994,7 @@ launchBtn.addEventListener('pointerdown', e => {
     charging = true; power = 0;
   } else if (phase === 'fight'){
     // 発射後は同じボタンがブーストボタンとして働く。タップした瞬間に発動し、
-    // BOOST_DURATION 秒（固定）発動し続ける。途中で止めることはできない。
+    // 持続時間（ブーストステータスで変動）発動し続ける。途中で止めることはできない。
     // 一度使うと、ゲージがMaxまで回復してクールタイムが終わるまでは再使用できない
     // （発動中・回復中・クールタイム中のタップは何も起きない）
     if (boostP.canUse) activateBoost(boostP);
@@ -3009,7 +3020,7 @@ window.addEventListener('pointerup', releaseLaunch);
 window.addEventListener('pointercancel', releaseLaunch);
 
 /* --- ブーストの状態遷移（プレイヤー側・CPU側とも同じ仕様で対称） ---
-   発動し、BOOST_DURATION 秒の間は BOOST_MULT。
+   発動し、持続時間（gaugeMax）の間は BOOST_MULT。
    発動が切れたら続く BOOST_FADE 秒で通常速度（×1.0）へ戻る */
 function boostMultOf(bs){
   if (phase !== 'fight') return 1;
@@ -3027,8 +3038,8 @@ function activateBoost(bs){
   bs.canUse = false;
   bs.fullT = -1;
   bs.startT = nowS();
-  bs.endT = bs.startT + BOOST_DURATION;
-  bs.gauge = BOOST_GAUGE_MAX;
+  bs.endT = bs.startT + bs.gaugeMax;
+  bs.gauge = bs.gaugeMax;
 }
 
 /* ダメージ倍率（BOOST_DMG）が有効かどうかは状態ごと：発動中はずっと有効で、
@@ -3047,9 +3058,9 @@ function updateBoostState(bs, dt, wrapEl){
   if (nowS() < bs.endT){
     // 発動中：ゲージは残り発動時間そのもの
     bs.gauge = Math.max(0, bs.endT - nowS());
-  } else if (bs.gauge < BOOST_GAUGE_MAX){
-    bs.gauge = Math.min(BOOST_GAUGE_MAX, bs.gauge + dt / BOOST_RECOVER_RATE);
-    if (bs.gauge >= BOOST_GAUGE_MAX && bs.fullT < 0) bs.fullT = nowS();
+  } else if (bs.gauge < bs.gaugeMax){
+    bs.gauge = Math.min(bs.gaugeMax, bs.gauge + dt / BOOST_RECOVER_RATE);
+    if (bs.gauge >= bs.gaugeMax && bs.fullT < 0) bs.fullT = nowS();
   }
   if (!bs.canUse && bs.fullT >= 0 && nowS() - bs.fullT >= BOOST_COOLDOWN){
     bs.canUse = true;
@@ -3217,11 +3228,11 @@ function updateBoostBtn(){
    発動中はボタンの赤表示を薄めないよう、ボタン自体の無効化はしない
    （発動中のタップはハンドラ側で無視される） */
 function updateBoostRowUI(bs, rowEl, wrapEl, fillEl){
-  fillEl.style.width = (bs.gauge / BOOST_GAUGE_MAX * 100) + '%';
+  fillEl.style.width = (bs.gauge / bs.gaugeMax * 100) + '%';
   const active = nowS() < bs.endT;
   wrapEl.classList.toggle('using', active);
-  wrapEl.classList.toggle('recovering', !active && !bs.canUse && bs.gauge < BOOST_GAUGE_MAX);
-  wrapEl.classList.toggle('cooldown', !bs.canUse && bs.gauge >= BOOST_GAUGE_MAX);
+  wrapEl.classList.toggle('recovering', !active && !bs.canUse && bs.gauge < bs.gaugeMax);
+  wrapEl.classList.toggle('cooldown', !bs.canUse && bs.gauge >= bs.gaugeMax);
 }
 function updateBoostGaugeUI(){
   const show = phase === 'fight';
