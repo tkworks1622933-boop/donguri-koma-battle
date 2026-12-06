@@ -828,6 +828,22 @@ function buildTopMesh(sel, side){
   shaft.castShadow = true;
   spinG.add(shaft);
 
+  /* 決着演出の「めり込まない浮かせ量」計算用：原点（軸の先端）基準の輪郭点 [半径, 高さ]。
+     実・帽子・へた・軸・オプションの外形を集めたもので、回転角ごとに最も低くなる点を
+     求めて、その点が盤面にちょうど触れる高さまで持ち上げる（v34） */
+  const profPts = [[0.05, 0], [0.05, shaftLen]];
+  for (const p of body.nutPts) profPts.push([p[0] * body.sx, below + p[1] * body.sy]);
+  for (const p of pants.pts) profPts.push([p[0] * body.capR * body.sx, below + (body.capY + p[1]) * body.sy]);
+  profPts.push([0.10, below + (body.capY + pants.topY + 0.17) * body.sy]);   // へたの先端あたり
+  if (opt === 'toge') profPts.push([1.24 * body.sx, below + 0.62 * body.sy]);
+  else if (opt === 'ring') profPts.push([1.13 * body.sx, below + 0.62 * body.sy]);
+  else if (opt === 'omori'){
+    profPts.push([1.07 * body.sx, below + 0.27 * body.sy]);
+    profPts.push([1.07 * body.sx, below + 0.57 * body.sy]);
+  }
+  root.userData.profPts = profPts;
+  root.userData.profMargin = pants.kind === 'shaggy' ? 0.20 : 0.03;   // とげとげは棘の出っ張り分
+
   // 瀕死サイン用：本体の全マテリアル（実・帽子・とげとげの棘など）と元の色を覚えておく
   root.userData.blink = blink;
   root.userData.spinG = spinG;
@@ -1737,10 +1753,26 @@ function applyFinishPose(s, pdt){
       ang = 0.16 * Math.min(1, s.t / 0.55) * Math.sin(s.t * 11);
     }
   }
-  // 倒れる時は中心ではなく縁で支えるように持ち上げる（回転中心が盤面の高さのままだと
-  // 体が斜面にめり込むため、傾きに応じて sin × 0.38 × 体の半径 だけ浮かせる）
-  const lift = Math.sin(Math.min(Math.abs(ang), FINISH_TILT_MAX)) * 0.38 * L.stats.radius;
-  L.mesh.position.set(L.x, bowlHeightAt(L.x, L.z) + lift, L.z);
+  /* めり込み防止（v34）：輪郭点すべてについて回転後の高さを求め、最も低くなる点が
+     盤面にちょうど触れるまで原点を持ち上げる。盤面の高さは接触点の真下で見る
+     （斜面の上下でズレないように）。v33 の転がりで回転角が 90° を大きく超えるように
+     なったため、従来の「85° 前提の固定の浮かせ量」では途中の角度で沈んでいた */
+  const pts = L.mesh.userData.profPts;
+  if (pts){
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    let minH = Infinity, minOff = 0;
+    for (let i = 0; i < pts.length; i++){
+      const h = pts[i][1] * c - pts[i][0] * sn;
+      if (h < minH){ minH = h; minOff = pts[i][1] * sn + pts[i][0] * c; }
+    }
+    const dirX = -s.axis.z, dirZ = s.axis.x;   // 倒れる向き（回転軸に直交）
+    const gy = bowlHeightAt(L.x + dirX * minOff, L.z + dirZ * minOff);
+    const margin = (L.mesh.userData.profMargin || 0) * Math.abs(sn);
+    L.mesh.position.set(L.x, gy - minH + margin, L.z);
+  } else {
+    const lift = Math.sin(Math.min(Math.abs(ang), FINISH_TILT_MAX)) * 0.38 * L.stats.radius;
+    L.mesh.position.set(L.x, bowlHeightAt(L.x, L.z) + lift, L.z);
+  }
   L.mesh.quaternion.setFromAxisAngle(s.axis, ang);
   if (pdt > 0){
     const decay = 1 - Math.min(1, s.t / s.prm.dur) * 0.6;
