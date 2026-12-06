@@ -1626,7 +1626,10 @@ function endBattle(win, reason, delayMs = 700){
    演出シーケンス（phase = 'finish'）を挟んでから結果カードを出す。
    演出中のタップは無視する（v31でタップスキップを廃止し、演出は必ず最後まで再生される。
    ジャスト判定にも使わない）。
-   敗者は全パターン共通で最後に横倒しになり、結果カードの下でも倒れたままになる */
+   敗者は全パターン共通で最後に横倒しになり、結果カードの下でも倒れたままになる
+   v33：敗者は止まってから倒れるのではなく、惰性で移動しながら倒れて転がる
+   （fail でもバトル中の速度を残す／倒れる向きは進行方向／転がり角は距離÷半径、
+   止まり際は 85°+180°k の静止角へ寄せる） */
 
 /* 決着パターンの選択（純粋関数）。
    winnerJ/loserJ: 勝者・敗者がその接触でジャストしたか。
@@ -1654,12 +1657,22 @@ function finishRoute(pattern){
 const FINISH_PRM = {
   both_boost: { kb: 19,  dur: 2.0, slowScale: 0.30, slowDur: 0.9, cuts: true,  pushIn: false, fr: 1.4, shake: 0.55 },
   boost_just: { kb: 16,  dur: 1.9, slowScale: 0.35, slowDur: 0.8, cuts: true,  pushIn: false, fr: 1.4, shake: 0.45 },
-  just:       { kb: 10,  dur: 1.6, slowScale: 0.60, slowDur: 0.5, cuts: false, pushIn: true,  fr: 1.4, shake: 0 },
-  draw:       { kb: 2.5, dur: 1.7, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 3.0, shake: 0 },
-  fail:       { kb: 0,   dur: 1.6, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 3.0, shake: 0 },
+  just:       { kb: 10,  dur: 1.8, slowScale: 0.60, slowDur: 0.5, cuts: false, pushIn: true,  fr: 1.4, shake: 0 },
+  draw:       { kb: 2.5, dur: 1.8, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 2.4, shake: 0 },
+  fail:       { kb: 0,   dur: 1.6, slowScale: 1,    slowDur: 0,   cuts: false, pushIn: false, fr: 1.6, shake: 0 },
 };
 const FINISH_TILT_MAX  = 85 * Math.PI / 180;   // 倒れた角度
 const FINISH_TILT_PEAK = 95 * Math.PI / 180;   // バウンドの行き過ぎ（オーバーシュート）
+const FINISH_ROLL_R_RATE = 0.75;   // v33: 転がり角の換算半径（体の半径×この率。横倒しで転がる時の実効半径）
+
+/* v33: 転がり角（倒れ角＋転がり分）と、一番近い横倒しの静止角（85°+180°k、やや前進寄せ） */
+function finishRollAngle(s){
+  return finishTiltAngle(s) + (s.fallStart >= 0 ? s.rollDist / (s.loser.stats.radius * FINISH_ROLL_R_RATE) : 0);
+}
+function finishRestAngle(cur){
+  const k = Math.floor((cur - FINISH_TILT_MAX) / Math.PI + 0.6);
+  return FINISH_TILT_MAX + k * Math.PI;
+}
 
 let finishSeq = null;   // 決着演出の状態 { pattern, prm, win, winner, loser, t, fallStart, axis, dirX, dirZ, spinRate, done }
 
@@ -1674,12 +1687,14 @@ function startFinish(win, winnerJ, loserJ, winnerBoost, loserBoost){
   if (d < 0.01){ dx = loser.x; dz = loser.z; d = Math.hypot(dx, dz); }
   if (d < 0.01){ dx = 1; dz = 0; d = 1; }
   dx /= d; dz /= d;
-  if (prm.kb > 0){ loser.vx = dx * prm.kb; loser.vz = dz * prm.kb; }
-  else { loser.vx = 0; loser.vz = 0; }
+  if (pattern === 'draw'){ loser.vx += dx * prm.kb; loser.vz += dz * prm.kb; }   // 相殺：退きは今の動きに足す
+  else if (prm.kb > 0){ loser.vx = dx * prm.kb; loser.vz = dz * prm.kb; }        // 吹っ飛び：初速で上書き
+  // fail は速度をゼロにしない。バトル中の惰性のまま倒れて転がる（v33）
   phase = 'finish';
   finishSeq = {
     pattern, prm, win, winner, loser,
     t: 0, fallStart: -1, done: false,
+    rollDist: 0, settle: null,   // v33: 転がり距離と、静止角への落ち着き { from, to, t }
     // 倒れる向きに直交する水平軸。この軸まわりの回転で、その向きへ倒れる
     axis: new THREE.Vector3(dz, 0, -dx),
     dirX: dx, dirZ: dz,
@@ -1708,10 +1723,19 @@ function finishTiltAngle(s){
 /* 敗者の姿勢（位置・傾き・見た目の回転）を現在のシーケンス状態から適用する */
 function applyFinishPose(s, pdt){
   const L = s.loser;
-  let ang = finishTiltAngle(s);
-  // fail パターン：倒れる前はその場でフラフラする（傾きの揺れがだんだん大きくなる）
-  if (s.pattern === 'fail' && s.fallStart < 0){
-    ang = 0.16 * Math.min(1, s.t / 0.8) * Math.sin(s.t * 11);
+  let ang;
+  if (s.settle){
+    // 静止角への落ち着き
+    const p = Math.min(1, s.settle.t / s.settle.dur);
+    const e = 1 - Math.pow(1 - p, 3);
+    ang = s.settle.from + (s.settle.to - s.settle.from) * e;
+  } else {
+    // v33: 倒れ角＋転がり（進んだ距離 ÷ 実効半径）
+    ang = finishRollAngle(s);
+    // fail パターン：倒れる前はフラフラする（傾きの揺れがだんだん大きくなる）
+    if (s.pattern === 'fail' && s.fallStart < 0){
+      ang = 0.16 * Math.min(1, s.t / 0.55) * Math.sin(s.t * 11);
+    }
   }
   // 倒れる時は中心ではなく縁で支えるように持ち上げる（回転中心が盤面の高さのままだと
   // 体が斜面にめり込むため、傾きに応じて sin × 0.38 × 体の半径 だけ浮かせる）
@@ -1752,11 +1776,32 @@ function updateFinish(dt){
   if (s.fallStart < 0){
     const spd = Math.hypot(L.vx, L.vz);
     if (s.pattern === 'fail'){
-      if (s.t >= 0.8) s.fallStart = s.t;        // フラフラし終えてから倒れる
+      if (s.t >= 0.55) s.fallStart = s.t;       // フラフラし終えてから倒れる（惰性が残っているうちに）
     } else if (s.pattern === 'draw'){
       if (s.t >= 0.55) s.fallStart = s.t;       // 仰け反りは早めに始める
-    } else if (bounced || spd < 3.2 || s.t >= prm.dur - 0.75){
-      s.fallStart = s.t;                        // 吹っ飛び：止まり際・ヘリ跳ね返り・時間切れのいずれか
+    } else if (bounced || spd < 6.5 || s.t >= prm.dur - 0.9){
+      s.fallStart = s.t;                        // 吹っ飛び：飛んでいる途中から倒れ込む（ヘリ跳ね返り・時間切れでも開始）
+    }
+    // 倒れる向きは「いま進んでいる向き」に合わせる（回転軸はその向きに直交する水平軸）
+    if (s.fallStart >= 0 && spd > 0.5) s.axis.set(L.vz / spd, 0, -L.vx / spd);
+  }
+  /* v33: 倒れ始めたら、進んだ距離ぶんだけそのまま転がる（コロコロ）。
+     転がり角は 距離 ÷ 体の半径 で積算し、止まり際は一番近い「横倒しの静止角」
+     （85° + 180°k：どちら側を下にしても横倒し）へ寄せて落ち着かせる */
+  if (s.fallStart >= 0){
+    const spd = Math.hypot(L.vx, L.vz);
+    if (!s.settle){
+      s.rollDist += spd * pdt;
+      if (spd < 1.2 && s.t - s.fallStart > 0.5){
+        const cur = finishRollAngle(s);
+        const to = finishRestAngle(cur);
+        // 寄せる角度が大きいほど時間をかける（最大でも約290°/秒）
+        s.settle = { from: cur, to, t: 0, dur: Math.min(0.7, Math.max(0.25, Math.abs(to - cur) / 5)) };
+      }
+    } else {
+      s.settle.t += dt;
+      const damp = Math.exp(-8 * pdt);   // 落ち着き中は速く止まる
+      L.vx *= damp; L.vz *= damp;
     }
   }
   applyFinishPose(s, pdt);
@@ -1822,6 +1867,12 @@ function completeFinish(){
   const s = finishSeq;
   if (!s || s.done) return;
   if (s.fallStart < 0) s.fallStart = s.t - 0.5;   // 倒れ切っていない場合は最終姿勢を即適用する
+  // v33: 転がりの途中で演出が終わる場合は、横倒しの静止角へ即寄せる
+  if (!s.movie && !s.settle && s.rollDist > 0){
+    const cur = finishRollAngle(s);
+    const to = finishRestAngle(cur);
+    s.settle = { from: cur, to, t: 1, dur: 1 };
+  }
   s.done = true;
   applyFinishPose(s, 0);
   if (s.movie) setupMovieResultHold();
