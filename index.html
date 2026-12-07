@@ -269,7 +269,7 @@
     <div class="group-label">難易度</div>
     <div class="chips" id="chips-difficulty"></div>
     <div class="group-label" style="display:none">ブースト倍率（デバッグ）</div>
-    <div class="chips" style="display:none"><input type="number" id="boost-mult-input" class="num-input" value="30" step="0.5" min="0.5" max="50"></div>
+    <div class="chips" style="display:none"><input type="number" id="boost-mult-input" class="num-input" value="2" step="0.5" min="0.5" max="50"></div>
     <button id="battle-btn" class="btn">バトル開始</button>
     <div id="build-extra" style="display:none">
     <div class="group-label">デモ対戦</div>
@@ -1053,7 +1053,7 @@ const DRAW_KB_RATE = 0.25;  // 相殺1回ごとに相殺ノックバックが増
 const PACE_STEP = 0.10;     // 相殺1回ごとのペース倍率の上昇（+10%）
 const PACE_CAP = 2.0;       // ペース倍率の上限
 /* --- ブーストボタン（プレイヤー専用） --- */
-let BOOST_MULT = 30;        // ブースト倍率（デバッグ入力の初期値）。v29: 効き方は「摩擦を 1/N に弱める＋駆動力（周回ドライブ・最低速度の押し出し・引き寄せ）にも倍率をそのまま掛ける（圧縮なし）＋遠心力補正」。異常に大きな倍率では挙動も異常になるのが仕様（調整は倍率の値そのもので行う）。組み立て画面のデバッグ入力で上書きされる
+let BOOST_MULT = 2;         // ブースト倍率（デバッグ入力の初期値。2026-12-07 大樹の指示で 30→2）。v29: 効き方は「摩擦を 1/N に弱める＋駆動力（周回ドライブ・最低速度の押し出し・引き寄せ）にも倍率をそのまま掛ける（圧縮なし）＋遠心力補正」。異常に大きな倍率では挙動も異常になるのが仕様（調整は倍率の値そのもので行う）。組み立て画面のデバッグ入力で上書きされる
 const BOOST_FADE = 1.0;     // 発動が切れた後、通常速度へ戻るまでにかける秒数
 const BOOST_DMG = 2;        // ブースト発動中にジャストの勝敗がついたときのダメージ倍率（発動中ずっと有効）
 const BOOST_GAUGE_MAX = 5.0;   // ブーストゲージ容量の既定値（バランス型＝ブースト10の持続時間）。v39: 実際の容量は各コマのブーストステータスで決まる持続時間（stats.boostDur）
