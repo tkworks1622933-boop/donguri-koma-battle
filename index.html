@@ -104,6 +104,35 @@
   /* 目盛り線（5刻み）。平方根スケール上の位置に置く */
   .sbar-tick{ position:absolute; top:0; bottom:0; width:1px; background:rgba(255,250,238,.55); }
   .sbar-fill{ height:100%; border-radius:6px; transition:width .25s ease; }
+  /* v48：デモ設定・バランス検証 */
+  #build-panel .btn.sub{ margin-top:10px; }
+  .mini-btn{
+    font:inherit; font-size:12px; padding:5px 10px; border-radius:999px; cursor:pointer;
+    background:#f5e7c6; color:#7a4416; border:2px solid #a8741a; white-space:nowrap;
+  }
+  .demo-set-row{ display:flex; align-items:center; gap:8px; margin:6px 0 4px; font-size:13px; }
+  .demo-set-row .set-name{ flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
+  #screen-sim{ align-items:center; justify-content:flex-start; overflow-y:auto; padding:20px 12px; background:rgba(243,229,200,.94); }
+  #sim-card{
+    width:min(560px, 94vw); border:3px solid transparent; border-radius:14px;
+    background:linear-gradient(rgba(255,250,238,.88),rgba(255,250,238,.88)) padding-box,
+      var(--cork-photo) padding-box,
+      var(--cork-img) padding-box,
+      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
+    background-size:auto, cover, 256px 256px, 256px 256px, auto;
+    padding:16px; box-shadow:0 4px 14px rgba(110,69,32,.15);
+  }
+  #sim-card h2{ margin:0 0 6px; font-size:20px; }
+  .sim-note{ margin:0 0 12px; font-size:12.5px; color:var(--ink); }
+  .sim-progress{ height:10px; border-radius:5px; background:rgba(110,69,32,.18); overflow:hidden; margin-bottom:6px; }
+  .sim-progress > div{ height:100%; background:#c0451f; width:0%; transition:width .2s; }
+  #sim-status{ margin:0 0 10px; font-size:13px; font-weight:700; }
+  #sim-results table{ width:100%; border-collapse:collapse; font-size:12.5px; }
+  #sim-results td{ padding:4px 6px; border-bottom:1px solid rgba(110,69,32,.25); text-align:right; white-space:nowrap; }
+  #sim-results td:first-child{ text-align:left; white-space:normal; }
+  #sim-results tr.hot td{ color:#c0451f; font-weight:700; }
+  #sim-card .btns{ display:flex; gap:10px; margin-top:14px; }
+  #sim-card .btns .btn{ flex:1 1 0; }
   #build-panel .btn{ width:100%; margin-top:12px; }
 
   /* ---------- バトル ---------- */
@@ -216,6 +245,13 @@
     <div class="group-label">ブースト倍率（デバッグ）</div>
     <div class="chips"><input type="number" id="boost-mult-input" class="num-input" value="30" step="0.5" min="0.5" max="50"></div>
     <button id="battle-btn" class="btn">バトル開始</button>
+    <div class="group-label">デモ対戦</div>
+    <div class="demo-set-row"><span>CPU1</span><span class="set-name" id="demo-name-p">ランダム</span><button class="mini-btn" id="demo-set-p">今の組み立てをセット</button><button class="mini-btn" id="demo-clear-p">ランダム</button></div>
+    <div class="chips" id="chips-demo-diff-p"></div>
+    <div class="demo-set-row"><span>CPU2</span><span class="set-name" id="demo-name-c">ランダム</span><button class="mini-btn" id="demo-set-c">今の組み立てをセット</button><button class="mini-btn" id="demo-clear-c">ランダム</button></div>
+    <div class="chips" id="chips-demo-diff-c"></div>
+    <button id="demo-start-btn" class="btn sub">デモ対戦（5倍速）</button>
+    <button id="sim-open-btn" class="btn sub">バランス検証（総当たり）</button>
   </div>
 </div>
 
@@ -247,6 +283,21 @@
     <div id="power-bar-wrap"><div id="power-fill"></div></div>
     <button id="launch-btn" class="btn">長押しでパワー</button>
     <button id="demo-exit-btn" class="btn sub" style="display:none">タイトルへ</button>
+  </div>
+</div>
+
+<!-- バランス検証 -->
+<div id="screen-sim" class="screen">
+  <div id="sim-card">
+    <h2>バランス検証</h2>
+    <p class="sim-note">全48組み立ての総当たり 1,128試合／ハード対ハード／ブースト倍率 ×2。勝率60%以上を朱く表示します。</p>
+    <div class="sim-progress"><div id="sim-bar"></div></div>
+    <p id="sim-status">未実行</p>
+    <div id="sim-results"></div>
+    <div class="btns">
+      <button id="sim-run-btn" class="btn">実行</button>
+      <button id="sim-back-btn" class="btn sub">組み立てへ</button>
+    </div>
   </div>
 </div>
 
@@ -941,7 +992,11 @@ const GAP_MAX = 8;          // タイミング円が最大サイズになると�
 /* --- 難易度ごとのCPUジャスト成功率（組み立て画面の選択で CPU_TAP_RATE を差し替える） --- */
 const DIFFICULTY_RATES = { easy: 0.25, normal: 0.5, hard: 0.9 };
 let CPU_TAP_RATE = DIFFICULTY_RATES.normal;  // CPUがタップ判定（ジャスト）に成功する確率
-const DEMO_JUST_RATE = 0.5;  // デモ対戦で両コマのジャスト成否を決める確率（難易度は適用しない）
+const DEMO_JUST_RATE = 0.5;  // デモ対戦のジャスト確率の初期値（v48：側ごとのデモ難易度で上書きされる）
+const DEMO_SPEED = 5;   // v48：デモ対戦の再生倍率
+let demoJustP = DEMO_JUST_RATE, demoJustC = DEMO_JUST_RATE;   // デモ時のCPU1／CPU2のジャスト確率
+let demoDiffP = 'normal', demoDiffC = 'normal';               // デモ時のCPU1／CPU2の難易度
+let demoSelP = null, demoSelC = null;                         // デモ時の組み立て（null＝ランダム）
 const CLASH_WIN_DMG = 1.6;  // タップの勝敗がついたとき、勝者が与えるダメージの倍率
 /* --- v20 ダメージモデル --- */
 const CLASH_DMG_SCALE = 1.5;   // 衝突の素ダメージ全体の倍率（下限0.3にも掛かる）
@@ -1373,7 +1428,7 @@ const flamesC = makeFlames([1.0, 0.95, 0.78], [1.0, 0.32, 0.06], [0.85, 0.05, 0.
 /* 炎の強さ：発動中は1、フェード中は倍率の戻り具合に比例（0〜1） */
 function boostIntensity(bs, mult){
   if (mult <= 1) return 0;
-  if (nowS() < bs.endT) return 1;
+  if (btClock < bs.endT) return 1;
   return BOOST_MULT > 1 ? Math.min(1, (mult - 1) / (BOOST_MULT - 1)) : 0;
 }
 
@@ -1514,7 +1569,7 @@ function updateFX(dt){
 let screen = 'title';   // title | build | battle （結果はバトル画面の上に重ねる）
 function showScreen(name){
   screen = name;
-  for (const id of ['title', 'build', 'battle']){
+  for (const id of ['title', 'build', 'battle', 'sim']){
     document.getElementById('screen-' + id).classList.toggle('active', id === name);
   }
   if (name !== 'battle'){
@@ -1656,7 +1711,10 @@ let firstClash = false;     // 初接触が済んだかどうか（序盤ブー�
 let tapTimes = [];          // プレイヤーのタップ時刻（performance.now系）
 let pendingClash = null;    // 判定待ちの衝突 { t, dmgToP, dmgToC }
 let feedbackUntil = 0;      // タイミング円の結果表示を消す時刻
-const nowS = () => performance.now() / 1000;
+/* v48：バトル内時計。以前は performance.now()（実時間）で測っていたブースト持続・
+   衝突判定の遅延・タップ記録を、stepBattle の dt で進む時計に統一した。
+   これでデモの倍速やヘッドレスシミュレーションでも時間の進みが物理と一致する */
+let btClock = 0;
 const timingRing = document.getElementById('timing-ring');
 const clashMsg = document.getElementById('clash-msg');
 
@@ -1694,7 +1752,7 @@ function startBattle(pBuild = selection){
   fighters = { player: makeFighter(pBuild, 'player'), cpu: makeFighter(cpuBuild, 'cpu') };
   finishSeq = null;   // 決着演出の状態もリセット（カメラ・姿勢・スローは通常に戻る）
   clearMovie();       // 決着ムービーのステージ上のコマも片付ける
-  phase = 'ready'; charging = false; power = 0; fightTime = 0; cpuTimer = -1;
+  phase = 'ready'; charging = false; power = 0; fightTime = 0; cpuTimer = -1; btClock = 0;
   tension = 0; firstClash = false; tapTimes = []; pendingClash = null; feedbackUntil = 0;
   drawCount = 0; paceMult = 1;
   boostP = makeBoostState(fighters.player.stats.boostDur);
@@ -1823,6 +1881,11 @@ function rotY2(x, z, a){
 let finishSeq = null;   // 決着演出の状態 { pattern, prm, win, winner, loser, t, fallStart, axis, dirX, dirZ, spinRate, done }
 
 function startFinish(win, winnerJ, loserJ, winnerBoost, loserBoost){
+  if (simMode){   // v48：シミュレーション中は演出を作らず、勝敗だけ記録して終わる
+    phase = 'finish';
+    finishSeq = { win, movie: false };
+    return;
+  }
   const pattern = selectFinishPattern(winnerJ, loserJ, winnerBoost, loserBoost);
   const prm = FINISH_PRM[pattern];
   const winner = win ? fighters.player : fighters.cpu;
@@ -2709,7 +2772,7 @@ function showClash(kind, text){
   clashMsg.textContent = text;
   timingRing.classList.remove('good', 'draw', 'bad');
   if (kind) timingRing.classList.add(kind);
-  feedbackUntil = nowS() + 0.7;
+  feedbackUntil = btClock + 0.7;
 }
 
 /* 衝突の物理（跳ね返り）は即時適用し、スピンダメージだけをここに預ける。
@@ -2720,7 +2783,7 @@ function registerClash(dmgToP, dmgToC){
     pendingClash.dmgToP += dmgToP;
     pendingClash.dmgToC += dmgToC;
   } else {
-    pendingClash = { t: nowS(), dmgToP, dmgToC };
+    pendingClash = { t: btClock, dmgToP, dmgToC };
   }
 }
 
@@ -2772,14 +2835,15 @@ function computeClashDamage(pc, pOK, cOK, pBoost, cBoost){
 }
 
 function resolvePendingClash(){
-  if (!pendingClash || nowS() < pendingClash.t + TAP_WINDOW) return;
+  if (!pendingClash || btClock < pendingClash.t + TAP_WINDOW) return;
   const pc = pendingClash;
   pendingClash = null;
   const P = fighters.player, C = fighters.cpu;
-  // デモ対戦では両者ともタップの代わりに確率でジャスト成否を決める（難易度は適用しない）
-  const pOK = demoMode ? Math.random() < DEMO_JUST_RATE
+  // デモ対戦では両者ともタップの代わりに確率でジャスト成否を決める
+  // （v48：側ごとに設定できるデモ難易度の確率を使う）
+  const pOK = demoMode ? Math.random() < demoJustP
                        : tapTimes.some(t => Math.abs(t - pc.t) <= TAP_WINDOW);
-  const cOK = Math.random() < (demoMode ? DEMO_JUST_RATE : CPU_TAP_RATE);
+  const cOK = Math.random() < (demoMode ? demoJustC : CPU_TAP_RATE);
   // ブースト発動中に解決した衝突は、ダメージ計算にブースト補正が入る
   // （既存の BOOST_DMG 合成に加え、v20で与ダメ BOOST_ATK_BONUS・被ダメ BOOST_DEF_RATE を追加。
   //  詳細は computeClashDamage を参照）。
@@ -3100,6 +3164,7 @@ if (P.launched && C.launched){
 
 function stepBattle(dt){
   const P = fighters.player, C = fighters.cpu;
+  btClock += dt;
   fightTime += dt;
 
   resolvePendingClash();
@@ -3113,9 +3178,9 @@ function stepBattle(dt){
   }
 
   // CPUのブーストAI：使用可能なら接近状況を見て確率で発動する
-  // （デモ対戦では player 側のCPU1も同じAIでブーストを使う）
-  tryCpuBoost(C, P, boostC, dt);
-  if (demoMode) tryCpuBoost(P, C, boostP, dt);
+  // （デモ対戦では player 側のCPU1も同じAIでブーストを使う。v48：側ごとの難易度）
+  tryCpuBoost(C, P, boostC, dt, demoMode ? demoDiffC : undefined);
+  if (demoMode) tryCpuBoost(P, C, boostP, dt, demoDiffP);
 
   const multP = currentBoostMult(), multC = cpuBoostMult();   // 両者のブースト倍率（このフレームの値）
   // サブステップ分割：高速移動時に相手をすり抜けて接触判定が飛ばないよう、
@@ -3234,7 +3299,7 @@ window.addEventListener('pointercancel', releaseLaunch);
    発動が切れたら続く BOOST_FADE 秒で通常速度（×1.0）へ戻る */
 function boostMultOf(bs){
   if (phase !== 'fight') return 1;
-  const now = nowS();
+  const now = btClock;
   if (now < bs.endT) return BOOST_MULT;   // 発動中
   if (bs.endT >= 0 && now - bs.endT < BOOST_FADE)
     return 1 + (BOOST_MULT - 1) * (1 - (now - bs.endT) / BOOST_FADE);
@@ -3247,7 +3312,7 @@ function cpuBoostMult(){ return boostMultOf(boostC); }       // CPU側
 function activateBoost(bs){
   bs.canUse = false;
   bs.fullT = -1;
-  bs.startT = nowS();
+  bs.startT = btClock;
   bs.endT = bs.startT + bs.gaugeMax;
   bs.gauge = bs.gaugeMax;
 }
@@ -3255,7 +3320,7 @@ function activateBoost(bs){
 /* ダメージ倍率（BOOST_DMG）が有効かどうかは状態ごと：発動中はずっと有効で、
    発動が切れた瞬間に（速度の減衰が残っていても）ダメージ倍率は通常に戻る */
 function boostActiveOf(bs){
-  return phase === 'fight' && nowS() < bs.endT;
+  return phase === 'fight' && btClock < bs.endT;
 }
 function boostDmgActive(){ return boostActiveOf(boostP); }   // プレイヤー側
 
@@ -3265,14 +3330,14 @@ function boostDmgActive(){ return boostActiveOf(boostP); }   // プレイヤー�
    BOOST_GAUGE_MAX × BOOST_RECOVER_RATE 秒（3.75秒）で全回復する。
    ゲージがMaxに戻ってから BOOST_COOLDOWN 秒経つまで再使用できない */
 function updateBoostState(bs, dt, wrapEl){
-  if (nowS() < bs.endT){
+  if (btClock < bs.endT){
     // 発動中：ゲージは残り発動時間そのもの
-    bs.gauge = Math.max(0, bs.endT - nowS());
+    bs.gauge = Math.max(0, bs.endT - btClock);
   } else if (bs.gauge < bs.gaugeMax){
     bs.gauge = Math.min(bs.gaugeMax, bs.gauge + dt / BOOST_RECOVER_RATE);
-    if (bs.gauge >= bs.gaugeMax && bs.fullT < 0) bs.fullT = nowS();
+    if (bs.gauge >= bs.gaugeMax && bs.fullT < 0) bs.fullT = btClock;
   }
-  if (!bs.canUse && bs.fullT >= 0 && nowS() - bs.fullT >= BOOST_COOLDOWN){
+  if (!bs.canUse && bs.fullT >= 0 && btClock - bs.fullT >= BOOST_COOLDOWN){
     bs.canUse = true;
     bs.fullT = -1;
     // 使えるようになった合図：その側のゲージの枠を一度だけ光らせる
@@ -3300,9 +3365,9 @@ const CPU_BOOST_AI = {
   normal: { rate: 0.25, finisher: 4 },
   hard:   { rate: 0.70, finisher: 5 },
 };
-function tryCpuBoost(f, o, bs, dt){
+function tryCpuBoost(f, o, bs, dt, profKey){
   if (!bs.canUse || phase !== 'fight' || !f.launched || !o.launched) return;
-  const prof = CPU_BOOST_AI[demoMode ? 'normal' : difficulty];
+  const prof = CPU_BOOST_AI[profKey || (demoMode ? 'normal' : difficulty)];
   const dx = o.x - f.x, dz = o.z - f.z;
   const dist = Math.hypot(dx, dz);
   const closing = (dx * (o.vx - f.vx) + dz * (o.vz - f.vz)) < 0;   // 相手に近づいているか
@@ -3405,7 +3470,7 @@ window.addEventListener('pointerdown', e => {
   // 決着演出中のタップは無視する（v31：タップスキップ廃止。演出は必ず最後まで再生され、
   // ジャスト判定にも記録しない）
   if (screen === 'battle' && phase === 'finish'){ return; }
-  if (screen === 'battle' && phase === 'fight') tapTimes.push(nowS());
+  if (screen === 'battle' && phase === 'fight') tapTimes.push(btClock);
 });
 
 /* --- ブーストボタンの表示 ---
@@ -3447,7 +3512,7 @@ function updateBoostBtn(){
    （発動中のタップはハンドラ側で無視される） */
 function updateBoostRowUI(bs, rowEl, wrapEl, fillEl){
   fillEl.style.width = (bs.gauge / bs.gaugeMax * 100) + '%';
-  const active = nowS() < bs.endT;
+  const active = btClock < bs.endT;
   wrapEl.classList.toggle('using', active);
   wrapEl.classList.toggle('recovering', !active && !bs.canUse && bs.gauge < bs.gaugeMax);
   wrapEl.classList.toggle('cooldown', !bs.canUse && bs.gauge >= bs.gaugeMax);
@@ -3480,13 +3545,13 @@ function updateTimingUI(){
     const k = Math.min(1, gap / GAP_MAX);
     timingRing.style.transform = `scale(${Math.sqrt(k).toFixed(3)})`;
   }
-  if (feedbackUntil && nowS() > feedbackUntil){
+  if (feedbackUntil && btClock > feedbackUntil){
     feedbackUntil = 0;
     clashMsg.textContent = '';
     timingRing.classList.remove('good', 'draw', 'bad');
   }
   // 古いタップ記録の掃除
-  const cutoff = nowS() - 1;
+  const cutoff = btClock - 1;
   while (tapTimes.length && tapTimes[0] < cutoff) tapTimes.shift();
 }
 launchBtn.addEventListener('contextmenu', e => e.preventDefault());
@@ -3506,8 +3571,11 @@ function startDemo(){
   resultBtns.style.display = 'none';
   // 結果表示中でも「タイトルへ」に触れるよう、デモ中は結果オーバーレイをクリック透過にする
   resultScreen.style.pointerEvents = 'none';
-  cpuBuild = randomBuild();
-  startBattle(randomBuild());
+  // v48：組み立て画面で設定した組み立て・難易度を使う（未設定の側はランダム）
+  demoJustP = DIFFICULTY_RATES[demoDiffP];
+  demoJustC = DIFFICULTY_RATES[demoDiffC];
+  cpuBuild = demoSelC ? { ...demoSelC } : randomBuild();
+  startBattle(demoSelP ? { ...demoSelP } : randomBuild());
   showScreen('battle');
   scheduleDemoLaunch();
 }
@@ -3522,8 +3590,8 @@ function scheduleDemoLaunch(){
 function startNextDemo(){
   if (!demoMode) return;
   resultScreen.classList.remove('active');
-  cpuBuild = randomBuild();
-  startBattle(randomBuild());
+  cpuBuild = demoSelC ? { ...demoSelC } : randomBuild();
+  startBattle(demoSelP ? { ...demoSelP } : randomBuild());
   scheduleDemoLaunch();
 }
 function stopDemo(){
@@ -3542,6 +3610,123 @@ function stopDemo(){
 }
 document.getElementById('demo-btn').addEventListener('click', () => { ensureAudio(); startDemo(); });
 demoExitBtn.addEventListener('click', stopDemo);
+
+/* --- v48：デモ対戦の設定（組み立て画面） --- */
+function buildLabel(sel){
+  return PANTS[sel.pants].name + '／' + BODIES[sel.body].name + '／' + OPTIONS[sel.option].name;
+}
+function refreshDemoLabels(){
+  document.getElementById('demo-name-p').textContent = demoSelP ? buildLabel(demoSelP) : 'ランダム';
+  document.getElementById('demo-name-c').textContent = demoSelC ? buildLabel(demoSelC) : 'ランダム';
+}
+function buildDemoDiffChips(containerId, get, set){
+  const wrap = document.getElementById(containerId);
+  for (const [value, def] of Object.entries(DIFFICULTIES)){
+    const btn = document.createElement('button');
+    btn.className = 'chip' + (get() === value ? ' sel' : '');
+    btn.textContent = def.name;
+    btn.addEventListener('click', () => {
+      set(value);
+      for (const c of wrap.children) c.classList.remove('sel');
+      btn.classList.add('sel');
+    });
+    wrap.appendChild(btn);
+  }
+}
+buildDemoDiffChips('chips-demo-diff-p', () => demoDiffP, v => { demoDiffP = v; });
+buildDemoDiffChips('chips-demo-diff-c', () => demoDiffC, v => { demoDiffC = v; });
+document.getElementById('demo-set-p').addEventListener('click', () => { demoSelP = { ...selection }; refreshDemoLabels(); });
+document.getElementById('demo-set-c').addEventListener('click', () => { demoSelC = { ...selection }; refreshDemoLabels(); });
+document.getElementById('demo-clear-p').addEventListener('click', () => { demoSelP = null; refreshDemoLabels(); });
+document.getElementById('demo-clear-c').addEventListener('click', () => { demoSelC = null; refreshDemoLabels(); });
+document.getElementById('demo-start-btn').addEventListener('click', () => { ensureAudio(); startDemo(); });
+document.getElementById('sim-open-btn').addEventListener('click', () => showScreen('sim'));
+document.getElementById('sim-back-btn').addEventListener('click', () => showScreen('build'));
+document.getElementById('sim-run-btn').addEventListener('click', runSim);
+
+/* ================= バランス検証（総当たりシミュレーション） =================
+   描画なしで stepBattle を固定ステップで回し、全組み立ての勝敗を集計する。
+   条件は固定：ハード対ハード（ジャスト率・ブーストAIとも）、ブースト倍率 ×2。
+   1試合の上限は SIM_TIME_CAP 秒（超えたら引き分け＝膠着しやすい組み合わせの印） */
+let simMode = false;
+let simRunning = false, simCancel = false;
+const SIM_DT = 1 / 60, SIM_TIME_CAP = 300;
+
+function allBuilds(){
+  const out = [];
+  for (const pants of Object.keys(PANTS))
+    for (const body of Object.keys(BODIES))
+      for (const option of Object.keys(OPTIONS))
+        out.push({ pants, body, option });
+  return out;
+}
+const buildKey = sel => sel.pants + '/' + sel.body + '/' + sel.option;
+
+function runSimMatch(selA, selB){
+  cpuBuild = { ...selB };
+  startBattle({ ...selA });
+  launchBoth(45 + Math.random() * 50, 45 + Math.random() * 50);
+  let t = 0;
+  while (phase === 'fight' && t < SIM_TIME_CAP){ stepBattle(SIM_DT); t += SIM_DT; }
+  if (phase === 'finish' && finishSeq) return finishSeq.win ? 'A' : 'B';
+  return null;   // 時間切れ＝引き分け
+}
+
+async function runSim(){
+  if (simRunning){ simCancel = true; return; }
+  simRunning = true; simCancel = false;
+  const runBtn = document.getElementById('sim-run-btn');
+  const statusEl = document.getElementById('sim-status');
+  const barEl = document.getElementById('sim-bar');
+  const backBtn = document.getElementById('sim-back-btn');
+  runBtn.textContent = '中断';
+  backBtn.disabled = true;
+  // 条件を固定し、終わったら元に戻す
+  const saved = { mult: BOOST_MULT, demo: demoMode, justP: demoJustP, justC: demoJustC, diffP: demoDiffP, diffC: demoDiffC };
+  if (audioCtx) audioCtx.suspend();
+  simMode = true; demoMode = true;
+  BOOST_MULT = 2;
+  demoDiffP = demoDiffC = 'hard';
+  demoJustP = demoJustC = DIFFICULTY_RATES.hard;
+  const builds = allBuilds();
+  const table = new Map(builds.map(b => [buildKey(b), { sel: b, w: 0, l: 0, d: 0 }]));
+  const total = builds.length * (builds.length - 1) / 2;
+  let done = 0;
+  outer:
+  for (let i = 0; i < builds.length; i++){
+    for (let j = i + 1; j < builds.length; j++){
+      if (simCancel) break outer;
+      const r = runSimMatch(builds[i], builds[j]);
+      const A = table.get(buildKey(builds[i])), B = table.get(buildKey(builds[j]));
+      if (r === 'A'){ A.w++; B.l++; } else if (r === 'B'){ B.w++; A.l++; } else { A.d++; B.d++; }
+      done++;
+      if (done % 4 === 0){
+        statusEl.textContent = `${done} / ${total} 試合`;
+        barEl.style.width = (done / total * 100).toFixed(1) + '%';
+        await new Promise(res => setTimeout(res, 0));
+      }
+    }
+  }
+  BOOST_MULT = saved.mult; demoMode = saved.demo;
+  demoJustP = saved.justP; demoJustC = saved.justC;
+  demoDiffP = saved.diffP; demoDiffC = saved.diffC;
+  simMode = false; simRunning = false;
+  if (audioCtx) audioCtx.resume();
+  runBtn.textContent = '実行';
+  backBtn.disabled = false;
+  statusEl.textContent = simCancel ? `${done} / ${total} 試合で中断しました` : `完了：${total} 試合`;
+  barEl.style.width = (done / total * 100).toFixed(1) + '%';
+  renderSimResults([...table.values()]);
+}
+
+function renderSimResults(rows){
+  const rate = r => (r.w + r.l) ? r.w / (r.w + r.l) : 0;
+  rows.sort((a, b) => rate(b) - rate(a));
+  document.getElementById('sim-results').innerHTML =
+    '<table>' + rows.map(r =>
+      `<tr class="${rate(r) >= 0.6 ? 'hot' : ''}"><td>${buildLabel(r.sel)}</td><td>${r.w}勝</td><td>${r.l}敗</td><td>${r.d}分</td><td>${Math.round(rate(r) * 100)}%</td></tr>`
+    ).join('') + '</table>';
+}
 
 /* --- バトルまわりのボタン --- */
 document.getElementById('battle-btn').addEventListener('click', () => {
@@ -3609,7 +3794,7 @@ onResize();
 const clock = new THREE.Clock();
 function animate(){
   requestAnimationFrame(animate);
-  const dt = Math.min(0.033, clock.getDelta());
+  const dt = Math.min(0.033, clock.getDelta()) * (demoMode ? DEMO_SPEED : 1);   // v48：デモ対戦は5倍速
   const t = clock.elapsedTime;
   // 描画領域（ビューポート）を切り替えるため、まず全画面をクリアしておく
   renderer.setScissorTest(false);
