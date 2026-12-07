@@ -3915,13 +3915,17 @@ function animate(){
       // プレビューはパネルより上の領域だけに描く（設定項目と重ねない）
       // カメラを引いて、コマの表示サイズはタイトル画面の約70%にする
       const rect = document.getElementById('build-preview-space').getBoundingClientRect();
+      const panelRect = document.getElementById('stats-panel').getBoundingClientRect();
       previewCam.aspect = rect.width / Math.max(1, rect.height);
-      // 右横のステータスパネルにコマが隠れないよう、視点中心を右へずらしてコマを左寄せに表示する
-      const camDist = Math.hypot(2.6 - 1.0, 7.54);
+      // v53：コマはステータスパネルより左の空き領域の中央に置く（パネルの実測位置から算出）。
+      // 少し寄せて（距離 7.54→7.1）存在感も上げる
+      const camY = 2.75, camZ = 7.1, lookY = 1.12;
+      const camDist = Math.hypot(camY - lookY, camZ);
       const visW = 2 * Math.tan(previewCam.fov * Math.PI / 360) * camDist * previewCam.aspect;
-      const shiftX = visW * 0.16;
-      previewCam.position.set(shiftX, 2.6, 7.54);
-      previewCam.lookAt(shiftX, 1.0, 0);
+      const freeW = Math.max(rect.width * 0.4, panelRect.left - rect.left);
+      const shiftX = visW * ((rect.width - freeW) / (2 * rect.width));
+      previewCam.position.set(shiftX, camY, camZ);
+      previewCam.lookAt(shiftX, lookY, 0);
       previewCam.updateProjectionMatrix();
       const vy = window.innerHeight - rect.bottom;
       renderer.setScissorTest(true);
