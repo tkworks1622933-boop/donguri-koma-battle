@@ -101,11 +101,8 @@
     background:rgba(110,69,32,.16);
     box-shadow:inset 0 1px 2px rgba(110,69,32,.25);
   }
-  .sbar-track::after{
-    content:''; position:absolute; inset:0;
-    background-image:linear-gradient(90deg, rgba(255,250,238,.55) 1px, transparent 1px);
-    background-size:calc(100%/6) 100%;
-  }
+  /* 目盛り線（5刻み）。平方根スケール上の位置に置く */
+  .sbar-tick{ position:absolute; top:0; bottom:0; width:1px; background:rgba(255,250,238,.55); }
   .sbar-fill{ height:100%; border-radius:6px; transition:width .25s ease; }
   #build-panel .btn{ width:100%; margin-top:12px; }
 
@@ -1523,10 +1520,14 @@ function refreshPreview(){
    バーの目盛りは最大30・5刻み、色は STAT_KEYS の各色 */
 const STAT_BAR_MAX = 30;
 function statBars(st){
+  // v45：バーの長さは平方根スケール（小さい値が弱く見えすぎないように）。
+  // 目盛り線も同じ平方根の位置に置く
+  const ticks = [5, 10, 15, 20, 25].map(v =>
+    `<span class="sbar-tick" style="left:${(Math.sqrt(v / STAT_BAR_MAX) * 100).toFixed(1)}%"></span>`).join('');
   return STAT_KEYS.map(([k, label, col]) => `
     <div class="sbar">
       <div class="sbar-head"><span class="sbar-name" style="color:${col}">${label}</span><span class="sbar-val">${st[k]}</span></div>
-      <div class="sbar-track"><div class="sbar-fill" style="width:${(st[k] / STAT_BAR_MAX * 100).toFixed(1)}%;background:linear-gradient(180deg, rgba(255,255,255,.38), rgba(255,255,255,0) 55%), ${col}"></div></div>
+      <div class="sbar-track"><div class="sbar-fill" style="width:${(Math.sqrt(st[k] / STAT_BAR_MAX) * 100).toFixed(1)}%;background:linear-gradient(180deg, rgba(255,255,255,.38), rgba(255,255,255,0) 55%), ${col}"></div>${ticks}</div>
     </div>`).join('');
 }
 function updateStats(){
