@@ -334,9 +334,9 @@ const PANTS = {
     pts:[[1.00,0.00],[1.10,0.05],[1.14,0.13],[1.06,0.24],[0.88,0.33],[0.60,0.40],[0.28,0.44],[0.001,0.45]] },
   togetoge:   { name:'とげとげ',     st:{ pow:11, stam:2, spd:2, bst:2, wgt:3 }, col:0x5d4020, rough:1.00, kind:'shaggy',  topY:0.48,
     pts:[[1.02,0.00],[1.12,0.06],[1.14,0.16],[1.04,0.28],[0.84,0.38],[0.55,0.44],[0.24,0.47],[0.001,0.48]] },
-  tulip:      { name:'ひらひら',     st:{ pow:2, stam:11, spd:2, bst:3, wgt:2 }, col:0x96502a, rough:0.80, kind:'petal',   topY:0.42,
+  tulip:      { name:'ひらひら',     st:{ pow:4, stam:6, spd:4, bst:3, wgt:3 }, col:0x96502a, rough:0.80, kind:'petal',   topY:0.42,
     pts:[[1.18,-0.20],[1.10,-0.08],[1.00,0.00],[1.02,0.10],[0.94,0.22],[0.74,0.32],[0.45,0.39],[0.001,0.42]] },
-  shimashima: { name:'しましま',     st:{ pow:2, stam:2, spd:10, bst:3, wgt:3 }, col:0x6e4f2c, rough:0.90, kind:'stripes', topY:0.43,
+  shimashima: { name:'しましま',     st:{ pow:5, stam:4, spd:7, bst:3, wgt:1 }, col:0x6e4f2c, rough:0.90, kind:'stripes', topY:0.43,
     pts:[[1.00,0.00],[1.08,0.05],[1.10,0.14],[1.00,0.25],[0.82,0.34],[0.55,0.40],[0.001,0.43]] },
 };
 /* 本体は帽子なしの「実」だけの形。nutPts は単位空間（高さ1.40基準）の回転体プロファイル。
@@ -346,18 +346,18 @@ const BODIES = {
   maru: { name:'丸', sx:0.80, sy:1.32, mass:1.00, st:{ pow:6, stam:6, spd:6, bst:6, wgt:6 },
     nutCol:0xc99047, nutRough:0.25, capY:1.02, capR:0.92,
     nutPts:[[0.001,0.00],[0.22,0.03],[0.45,0.10],[0.68,0.24],[0.84,0.44],[0.93,0.66],[0.95,0.86],[0.90,1.02],[0.78,1.12],[0.60,1.17]] },
-  futo: { name:'太', sx:1.14, sy:1.51, mass:1.15, st:{ pow:6, stam:10, spd:3, bst:3, wgt:8 },
+  futo: { name:'太', sx:1.14, sy:1.51, mass:1.08, st:{ pow:8, stam:5, spd:5, bst:5, wgt:7 },
     nutCol:0x9e6527, nutRough:0.70, capY:0.76, capR:0.95,
     nutPts:[[0.001,0.00],[0.34,0.02],[0.62,0.07],[0.85,0.18],[0.97,0.36],[1.00,0.55],[0.97,0.72],[0.86,0.84],[0.70,0.90]] },
-  hoso: { name:'細', sx:0.68, sy:1.46, mass:0.80, st:{ pow:3, stam:3, spd:13, bst:8, wgt:3 },
+  hoso: { name:'細', sx:0.68, sy:1.46, mass:0.88, st:{ pow:5, stam:6, spd:10, bst:6, wgt:3 },
     nutCol:0xb57a38, nutRough:0.25, capY:1.02, capR:0.92,
     nutPts:[[0.001,0.00],[0.22,0.03],[0.45,0.10],[0.68,0.24],[0.84,0.44],[0.93,0.66],[0.95,0.86],[0.90,1.02],[0.78,1.12],[0.60,1.17]] },
 };
 const OPTIONS = {
   none:  { name:'なし',   mass:1.00, shift:null },
-  toge:  { name:'トゲ',   mass:1.05, shift:{ to:'pow', amount:8 } },
-  ring:  { name:'リング', mass:1.10, shift:{ to:'spd', amount:5 } },
-  omori: { name:'おもり', mass:1.35, shift:{ to:'stam',  amount:8 } },
+  toge:  { name:'トゲ',   mass:1.05, shift:{ to:'pow', amount:4 } },
+  ring:  { name:'リング', mass:1.30, shift:{ to:'spd', amount:2 } },
+  omori: { name:'おもり', mass:1.02, shift:{ to:'stam',  amount:2 } },
 };
 /* v39: ステータスは5種（パワー／スタミナ／スピード／ブースト／ウエイト）。
    col はレーダーチャートのラベル色 */
@@ -390,12 +390,12 @@ function calcStats(sel){
   }
   return {
     st,
-    powMult: 0.45 + 0.05 * st.pow,     // 衝突で与えるダメージの倍率
-    maxSpin: 30 + 6 * st.stam,         // 最大体力（スピンの上限）
+    powMult: 0.30 + 0.07 * st.pow,     // 衝突で与えるダメージの倍率。v49: 0.45+0.05·pow から傾斜を強めた（低スタミナ高パワーがタンクを倒せるように）
+    maxSpin: 70 + 2 * st.stam,         // 最大体力（スピンの上限）。v49: 30+6·stam から圧縮（バランス検証でスタミナ効率が突出していたため。基準ビルド stam10 = 90 は不変）
     spdMult: 0.70 + 0.032 * st.spd,    // そのコマ個別の速度倍率
     boostDur: 2.5 + 0.25 * st.bst,     // ブースト持続時間（秒）。ゲージ容量もこれに連動する
     // 実効質量：本体×オプション×ウエイト倍率。衝突インパルスの質量比と発射速度に効く
-    mass: b.mass * o.mass * (0.70 + 0.03 * st.wgt),
+    mass: b.mass * o.mass * (0.78 + 0.022 * st.wgt),   // v49: 質量の開きを圧縮（軽い側が一方的に弾かれすぎていたため）
     radius: b.sx,                 // 基準半径1 × 本体の横スケール
   };
 }
