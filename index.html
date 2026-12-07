@@ -1008,7 +1008,7 @@ previewCam.position.set(0, 2.1, 5.2);
 previewCam.lookAt(0, 1.0, 0);
 {
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(3.4, 40),
+    new THREE.CircleGeometry(5.2, 40),
     new THREE.MeshStandardMaterial({ color:0xe8d3a8, roughness:1 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -3917,9 +3917,9 @@ function animate(){
       const rect = document.getElementById('build-preview-space').getBoundingClientRect();
       const panelRect = document.getElementById('stats-panel').getBoundingClientRect();
       previewCam.aspect = rect.width / Math.max(1, rect.height);
-      // v53：コマはステータスパネルより左の空き領域の中央に置く（パネルの実測位置から算出）。
-      // 少し寄せて（距離 7.54→7.1）存在感も上げる
-      const camY = 2.75, camZ = 7.1, lookY = 1.12;
+      // v53：コマはステータスパネルより左の空き領域の中央に置く（パネルの実測位置から算出）
+      // v54：カメラを寄せて大きく＋注視点を下げて縦も中央に（真ん中の空白対策）
+      const camY = 2.3, camZ = 5.8, lookY = 0.95;
       const camDist = Math.hypot(camY - lookY, camZ);
       const visW = 2 * Math.tan(previewCam.fov * Math.PI / 360) * camDist * previewCam.aspect;
       const freeW = Math.max(rect.width * 0.4, panelRect.left - rect.left);
