@@ -94,7 +94,7 @@
   .sbar{ margin-bottom:7px; }
   .sbar:last-child{ margin-bottom:0; }
   .sbar-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:2px; }
-  .sbar-name{ font-size:11.5px; font-weight:700; }
+  .sbar-name{ font-size:11.5px; font-weight:700; color:var(--ink); }
   .sbar-val{ font-size:13px; font-weight:900; color:var(--ink); }
   .sbar-track{
     position:relative; height:11px; border-radius:6px; overflow:hidden;
@@ -1524,10 +1524,10 @@ function statBars(st){
   // 目盛り線も同じ平方根の位置に置く
   const ticks = [5, 10, 15, 20, 25].map(v =>
     `<span class="sbar-tick" style="left:${(Math.sqrt(v / STAT_BAR_MAX) * 100).toFixed(1)}%"></span>`).join('');
-  return STAT_KEYS.map(([k, label, col]) => `
+  return STAT_KEYS.map(([k, label]) => `
     <div class="sbar">
-      <div class="sbar-head"><span class="sbar-name" style="color:${col}">${label}</span><span class="sbar-val">${st[k]}</span></div>
-      <div class="sbar-track"><div class="sbar-fill" style="width:${(Math.sqrt(st[k] / STAT_BAR_MAX) * 100).toFixed(1)}%;background:linear-gradient(180deg, rgba(255,255,255,.38), rgba(255,255,255,0) 55%), ${col}"></div>${ticks}</div>
+      <div class="sbar-head"><span class="sbar-name">${label}</span><span class="sbar-val">${st[k]}</span></div>
+      <div class="sbar-track"><div class="sbar-fill" style="width:${(Math.sqrt(st[k] / STAT_BAR_MAX) * 100).toFixed(1)}%;background:linear-gradient(180deg, rgba(255,255,255,.38), rgba(255,255,255,0) 55%), #c0451f"></div>${ticks}</div>
     </div>`).join('');
 }
 function updateStats(){
