@@ -264,6 +264,8 @@
     <div class="chips" id="chips-pants"></div>
     <div class="group-label">ボディ</div>
     <div class="chips" id="chips-body"></div>
+    <div class="group-label">軸</div>
+    <div class="chips" id="chips-axis"></div>
     <div class="group-label">オプション</div>
     <div class="chips" id="chips-option"></div>
     <div class="group-label">難易度</div>
@@ -326,7 +328,7 @@
 <div id="screen-sim" class="screen">
   <div id="sim-card">
     <h2>バランス検証</h2>
-    <p class="sim-note">全48組み立ての総当たり 1,128試合／ハード対ハード／ブースト倍率 ×2。勝率60%以上を朱く表示します。</p>
+    <p class="sim-note">全144組み立ての総当たり 10,296試合／ハード対ハード／ブースト倍率 ×2。勝率60%以上を朱く表示します。</p>
     <div class="sim-progress"><div id="sim-bar"></div></div>
     <p id="sim-status">未実行</p>
     <div id="sim-results"></div>
@@ -395,6 +397,13 @@ const OPTIONS = {
   ring:  { name:'リング', mass:1.30, shift:{ to:'spd', amount:2 } },
   omori: { name:'おもり', mass:1.02, shift:{ to:'stam',  amount:2 } },
 };
+/* 軸（v55でパーツ化。合計10ずつ、総計は60になる）。
+   楊枝＝標準、鉛筆＝六角で安定（スタミナ・ウエイト寄り）、小枝＝軽い（スピード・ブースト寄り） */
+const AXES = {
+  youji:   { name:'楊枝', st:{ pow:2, stam:2, spd:2, bst:2, wgt:2 } },
+  enpitsu: { name:'鉛筆', st:{ pow:2, stam:3, spd:1, bst:2, wgt:2 } },
+  koeda:   { name:'小枝', st:{ pow:2, stam:1, spd:3, bst:3, wgt:1 } },
+};
 /* v39: ステータスは5種（パワー／スタミナ／スピード／ブースト／ウエイト）。
    col はレーダーチャートのラベル色 */
 const STAT_KEYS = [
@@ -403,10 +412,10 @@ const STAT_KEYS = [
 ];
 
 function calcStats(sel){
-  const a = PANTS[sel.pants], b = BODIES[sel.body], o = OPTIONS[sel.option];
+  const a = PANTS[sel.pants], b = BODIES[sel.body], o = OPTIONS[sel.option], x = AXES[sel.axis];
   const st = {};
   for (const [k] of STAT_KEYS){
-    st[k] = a.st[k] + b.st[k];   // パンツ＋本体の素の合計（v39: 常に50）
+    st[k] = a.st[k] + b.st[k] + x.st[k];   // ヘッド＋ボディ＋軸の素の合計（v55: 常に60）
   }
   // オプションの付け替え：対象以外の全ステータスから均等に（1ずつ巡回）取る。
   // 各ステータスに最低1は残すので、取れる分だけ移動する（合計は常に保たれる）
@@ -753,6 +762,79 @@ function organicNoise(geometry, seedKey, amp){
 }
 
 /* 原点＝軸の先端（下端）。spinGroup が回転し、root が位置と傾きを持つ */
+/* 軸の3Dモデル（v55）。原点（コマの回転中心＝軸の先端）から shaftLen まで。
+   楊枝：上端に「こけし」状の溝彫り（輪を2つ＋丸い頭）を回転体で再現する。
+   鉛筆：緑の六角柱＋下端は削れた木部と黒い芯、上端は金具と消しゴム。
+   小枝：樹皮色のテーパー軸＋上端に小さな葉っぱ */
+function buildShaft(axis, shaftLen){
+  const g = new THREE.Group();
+  const std = (hex, rough, extra = {}) =>
+    new THREE.MeshStandardMaterial({ color:hex, roughness:rough, envMapIntensity:0.5, ...extra });
+  if (axis === 'enpitsu'){
+    const green = std(0x2f7d4f, 0.55);
+    const woodM = std(0xe3c493, 0.85);
+    const leadM = std(0x1c1c1e, 0.45);
+    // 芯（黒い先端）と削れた木部
+    const lead = new THREE.Mesh(new THREE.CylinderGeometry(0.001, 0.020, 0.10, 10), leadM);
+    lead.position.y = 0.05;
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.078, 0.24, 6), woodM);
+    cone.position.y = 0.10 + 0.12;
+    // 六角の本体
+    const hexLen = shaftLen - 0.34 - 0.16;
+    const hex = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, hexLen, 6), green);
+    hex.position.y = 0.34 + hexLen / 2;
+    hex.rotation.y = Math.PI / 6;
+    // 金具（フェルール）と消しゴム
+    const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.080, 0.080, 0.07, 18),
+      std(0xb9bdc4, 0.35, { metalness:0.85 }));
+    ferrule.position.y = shaftLen - 0.16 + 0.035;
+    const eraser = new THREE.Mesh(new THREE.CylinderGeometry(0.070, 0.074, 0.10, 18), std(0xd98a94, 0.9));
+    eraser.position.y = shaftLen - 0.16 + 0.07 + 0.05;
+    g.add(lead, cone, hex, ferrule, eraser);
+  } else if (axis === 'koeda'){
+    const bark = std(0x6e4f2c, 1.0);
+    const ntex = noiseTexture();
+    bark.map = ntex; bark.bumpMap = ntex; bark.bumpScale = 0.2;
+    const twig = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.060, shaftLen, 8), bark);
+    twig.position.y = shaftLen / 2;
+    g.add(twig);
+    // 節（小さな膨らみ）
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), bark);
+    knot.position.set(0.035, shaftLen * 0.68, 0);
+    knot.scale.set(1, 0.75, 1);
+    g.add(knot);
+    // 上端の葉っぱ：細い茎＋葉身（少し傾けて生やす）
+    const leafG = new THREE.Group();
+    leafG.position.y = shaftLen - 0.03;
+    leafG.rotation.z = -0.55;
+    const stemM = std(0x59773a, 0.9);
+    const stemL = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.14, 6), stemM);
+    stemL.position.y = 0.07;
+    leafG.add(stemL);
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.quadraticCurveTo(0.15, 0.13, 0, 0.38);
+    shape.quadraticCurveTo(-0.15, 0.13, 0, 0);
+    const leaf = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8),
+      std(0x4d7c3f, 0.75, { side:THREE.DoubleSide }));
+    leaf.position.y = 0.13;
+    leaf.rotation.x = -0.25;
+    leafG.add(leaf);
+    g.add(leafG);
+  } else {
+    // 楊枝：上端のこけし彫りを回転体プロファイルで
+    const L = shaftLen;
+    const pts = [
+      [0.001, 0], [0.036, 0.03], [0.045, 0.12], [0.045, L - 0.36],
+      [0.028, L - 0.315], [0.058, L - 0.25], [0.030, L - 0.185],
+      [0.054, L - 0.11], [0.042, L - 0.035], [0.001, L],
+    ];
+    g.add(latheFrom(pts, std(SHAFT_COL, 0.8)));
+  }
+  g.traverse(obj => { if (obj.isMesh) obj.castShadow = true; });
+  return g;
+}
+
 function buildTopMesh(sel, side){
   const pants = PANTS[sel.pants], body = BODIES[sel.body], opt = sel.option;
   const root = new THREE.Group();
@@ -924,21 +1006,19 @@ function buildTopMesh(sel, side){
   }
   spinG.add(bodyG);
 
-  // 軸（つまようじ）: 先端から本体を貫いて上へ（全コマ共通の見た目）
+  // 軸（v55：パーツ化。種類ごとに形が変わる）
   const bodyH = Math.max(nutTopY, body.capY + pants.topY) * body.sy;
   const above = 0.30;
   const shaftLen = below + bodyH + above;
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.04, shaftLen, 10),
-    new THREE.MeshStandardMaterial({ color:SHAFT_COL, roughness:0.8 }));
-  shaft.position.y = shaftLen / 2;
-  shaft.castShadow = true;
-  spinG.add(shaft);
+  spinG.add(buildShaft(sel.axis, shaftLen));
 
   /* 決着演出の「めり込まない浮かせ量」計算用：原点（軸の先端）基準の輪郭点 [半径, 高さ]。
      実・帽子・へた・軸・オプションの外形を集めたもので、回転角ごとに最も低くなる点を
      求めて、その点が盤面にちょうど触れる高さまで持ち上げる（v34） */
-  const profPts = [[0.05, 0], [0.05, shaftLen]];
+  const profPts = [[0.05, 0]];
+  if (sel.axis === 'enpitsu') profPts.push([0.085, shaftLen + 0.03]);
+  else if (sel.axis === 'koeda'){ profPts.push([0.06, shaftLen]); profPts.push([0.17, shaftLen + 0.28]); }
+  else profPts.push([0.06, shaftLen]);
   for (const p of body.nutPts) profPts.push([p[0] * body.sx, below + p[1] * body.sy]);
   for (const p of pants.pts) profPts.push([p[0] * body.capR * body.sx, below + (body.capY + p[1]) * body.sy]);
   profPts.push([0.10, below + (body.capY + pants.topY + 0.17) * body.sy]);   // へたの先端あたり
@@ -1614,7 +1694,7 @@ function showScreen(name){
 }
 
 /* ================= 組み立て画面 ================= */
-const selection = { pants:'uroko', body:'maru', option:'none' };
+const selection = { pants:'uroko', body:'maru', axis:'youji', option:'none' };
 let previewTop = null;
 
 function refreshPreview(){
@@ -1663,6 +1743,7 @@ function buildChips(containerId, defs, key){
 }
 buildChips('chips-pants', PANTS, 'pants');
 buildChips('chips-body', BODIES, 'body');
+buildChips('chips-axis', AXES, 'axis');
 buildChips('chips-option', OPTIONS, 'option');
 
 /* --- 難易度チップ（選択はセッション中保持され、CPU_TAP_RATEに即反映される） --- */
@@ -1759,7 +1840,7 @@ function randomBuild(){
     const keys = Object.keys(obj);
     return keys[Math.floor(Math.random() * keys.length)];
   };
-  return { pants:pick(PANTS), body:pick(BODIES), option:pick(OPTIONS) };
+  return { pants:pick(PANTS), body:pick(BODIES), axis:pick(AXES), option:pick(OPTIONS) };
 }
 
 function makeFighter(sel, side){
@@ -3670,7 +3751,7 @@ document.getElementById('build-title-btn').addEventListener('click', () => showS
 
 /* --- v48：デモ対戦の設定（組み立て画面） --- */
 function buildLabel(sel){
-  return PANTS[sel.pants].name + '／' + BODIES[sel.body].name + '／' + OPTIONS[sel.option].name;
+  return PANTS[sel.pants].name + '／' + BODIES[sel.body].name + '／' + AXES[sel.axis].name + '／' + OPTIONS[sel.option].name;
 }
 function refreshDemoLabels(){
   document.getElementById('demo-name-p').textContent = demoSelP ? buildLabel(demoSelP) : 'ランダム';
@@ -3713,11 +3794,12 @@ function allBuilds(){
   const out = [];
   for (const pants of Object.keys(PANTS))
     for (const body of Object.keys(BODIES))
-      for (const option of Object.keys(OPTIONS))
-        out.push({ pants, body, option });
+      for (const axis of Object.keys(AXES))
+        for (const option of Object.keys(OPTIONS))
+          out.push({ pants, body, axis, option });
   return out;
 }
-const buildKey = sel => sel.pants + '/' + sel.body + '/' + sel.option;
+const buildKey = sel => sel.pants + '/' + sel.body + '/' + sel.axis + '/' + sel.option;
 
 function runSimMatch(selA, selB){
   cpuBuild = { ...selB };
