@@ -374,6 +374,11 @@ function hexRgb(hex){
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
+/* v47：生成したCanvasテクスチャを全部登録しておき、GPU側のコピーが
+   化けたときに再転送できるようにする（refreshAllTextures） */
+const _allCanvasTex = [];
+function refreshAllTextures(){ for (const t of _allCanvasTex) t.needsUpdate = true; }
+
 /* カラー用Canvasテクスチャの共通生成（sRGB・異方性フィルタ付き） */
 function makeCanvasTex(w, h, draw){
   const cv = document.createElement('canvas');
@@ -383,6 +388,7 @@ function makeCanvasTex(w, h, draw){
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  _allCanvasTex.push(tex);
   return tex;
 }
 
@@ -624,6 +630,7 @@ function noiseTexture(){
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  _allCanvasTex.push(tex);
   _noiseTex = tex;
   return tex;
 }
@@ -879,6 +886,15 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 document.getElementById('stage').appendChild(renderer.domElement);
+
+/* v47：ブラウザを閉じて開き直した直後などに、テクスチャが真っ黒になることがある。
+   元データ（Canvas）はページ読み込みのたびに生成し直すので壊れようがなく、
+   黒くなるのはGPUへ転送されたコピーが復元タイミングで化けた場合。
+   画面が表示に戻ったタイミングと、WebGLコンテキスト復元時に全テクスチャを
+   再転送して自己修復する */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAllTextures(); });
+window.addEventListener('pageshow', e => { if (e.persisted) refreshAllTextures(); });
+renderer.domElement.addEventListener('webglcontextrestored', refreshAllTextures);
 
 function addLights(scene, shadowRange){
   // 環境光（IBL）が下地の明るさを担うので、半球光は控えめにして二重に明るくしない
@@ -1165,7 +1181,9 @@ function makeBurstTexture(){
     g.lineTo(cx + Math.cos(th) * len, cy + Math.sin(th) * len);
     g.stroke();
   }
-  return new THREE.CanvasTexture(cv);
+  const tex = new THREE.CanvasTexture(cv);
+  _allCanvasTex.push(tex);
+  return tex;
 }
 const BURST_MAX = 8;
 const burstPool = [];
@@ -1323,7 +1341,9 @@ function makeFlameTexture(){
   grad.addColorStop(0.7, 'rgba(255,255,255,0.35)');
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
+  const tex = new THREE.CanvasTexture(c);
+  _allCanvasTex.push(tex);
+  return tex;
 }
 
 const FLAME_MAX = 130;
