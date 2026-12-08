@@ -1369,7 +1369,7 @@ const burstPool = [];
 function spawnBurst(x, z, colorHex, opts = {}){
   const b = burstPool.find(b => !b.active) || burstPool[0];
   const d = Math.hypot(x, z);
-  b.sp.position.set(x, bowlY(Math.min(d, ARENA_R)) + 0.75, z);
+  b.sp.position.set(x, opts.y ?? (bowlY(Math.min(d, ARENA_R)) + 0.75), z);
   b.mat.color.setHex(colorHex);
   b.dur   = opts.dur   ?? 0.25;
   b.from  = opts.from  ?? 1.0;
@@ -1398,27 +1398,27 @@ function updateBursts(dt){
 
 /* プレイヤーのジャスト成功バースト（青）。ブーストアタック成功時（boostRisk）
    はさらに派手に：大きく・長く＋二重バースト＋青い衝撃波リングを重ねる */
-function spawnJustBurst(x, z, boostRisk){
+function spawnJustBurst(x, z, boostRisk, y){
   if (boostRisk){
-    spawnBurst(x, z, 0x3fa9ff, { from: 1.5, to: 3.6, dur: 0.45, opacity: 1.0 });
-    spawnBurst(x, z, 0x9fd8ff, { from: 1.0, to: 2.7, dur: 0.4, opacity: 0.9, delay: 0.07 });
+    spawnBurst(x, z, 0x3fa9ff, { from: 1.5, to: 3.6, dur: 0.45, opacity: 1.0, y });
+    spawnBurst(x, z, 0x9fd8ff, { from: 1.0, to: 2.7, dur: 0.4, opacity: 0.9, delay: 0.07, y });
     spawnRing(x, z, 1.0, true, 0x3fa9ff);
     spawnRing(x, z, 0.6, true, 0x9fd8ff);
   } else {
-    spawnBurst(x, z, 0x3fa9ff);
+    spawnBurst(x, z, 0x3fa9ff, { y });
   }
 }
 
 /* CPUのジャスト成功バースト（赤）。CPUのブーストアタック成功時（boostAtk）は
    プレイヤー側と同様に派手に：大きく・長く＋二重バースト＋赤い衝撃波リングを重ねる */
-function spawnCpuJustBurst(x, z, boostAtk){
+function spawnCpuJustBurst(x, z, boostAtk, y){
   if (boostAtk){
-    spawnBurst(x, z, 0xff4040, { from: 1.5, to: 3.6, dur: 0.45, opacity: 1.0 });
-    spawnBurst(x, z, 0xffa9a0, { from: 1.0, to: 2.7, dur: 0.4, opacity: 0.9, delay: 0.07 });
+    spawnBurst(x, z, 0xff4040, { from: 1.5, to: 3.6, dur: 0.45, opacity: 1.0, y });
+    spawnBurst(x, z, 0xffa9a0, { from: 1.0, to: 2.7, dur: 0.4, opacity: 0.9, delay: 0.07, y });
     spawnRing(x, z, 1.0, true, 0xff4040);
     spawnRing(x, z, 0.6, true, 0xffa9a0);
   } else {
-    spawnBurst(x, z, 0xff4040);
+    spawnBurst(x, z, 0xff4040, { y });
   }
 }
 
@@ -1660,10 +1660,17 @@ function playHit(strength, just){
 }
 
 /* --- 衝突演出のまとめ役：接触点で一式を発火する --- */
-function triggerClashFX(x, z, strength, just){
+/* 2つのコマの接点（中心同士の中点・実の胴まわりの高さ）。v58：接触エフェクトは足元でなく接点に出す */
+function contactPoint(){
+  const P = fighters.player, C = fighters.cpu;
+  const x = (P.x + C.x) / 2, z = (P.z + C.z) / 2;
   const d = Math.hypot(x, z);
-  const y = bowlY(Math.min(d, ARENA_R)) + 0.7;
-  spawnSparks(x, y, z,
+  return { x, z, y: bowlY(Math.min(d, ARENA_R)) + 1.05 };
+}
+
+function triggerClashFX(x, z, strength, just, y = null){
+  const d = Math.hypot(x, z);
+  spawnSparks(x, y ?? (bowlY(Math.min(d, ARENA_R)) + 0.7), z,
     Math.round((10 + strength * 26) * (just ? 1.7 : 1)),
     2.2 + strength * 3.8, just);
   spawnRing(x, z, strength, just);
@@ -2951,6 +2958,7 @@ function resolvePendingClash(){
   const pc = pendingClash;
   pendingClash = null;
   const P = fighters.player, C = fighters.cpu;
+  const cp = contactPoint();   // v58：接触エフェクトは接点に出す
   // デモ対戦では両者ともタップの代わりに確率でジャスト成否を決める
   // （v48：側ごとに設定できるデモ難易度の確率を使う）
   const pOK = demoMode ? Math.random() < demoJustP
@@ -2978,22 +2986,22 @@ function resolvePendingClash(){
       if (pOK !== cOK){
         // 片方だけジャスト：失敗した側がとどめを刺される（演出は片側瀕死の決着と同じ）
         if (pOK){
-          spawnJustBurst(C.x, C.z, pBoost);   // プレイヤーのジャスト＝青
+          spawnJustBurst(cp.x, cp.z, pBoost, cp.y);   // プレイヤーのジャスト＝青
           return finishWith(true);
         }
-        spawnCpuJustBurst(P.x, P.z, cBoost);  // CPUのジャスト＝赤（ブースト中は特大）
+        spawnCpuJustBurst(cp.x, cp.z, cBoost, cp.y);  // CPUのジャスト＝赤（ブースト中は特大）
         return finishWith(false);
       }
       return finishWith(P.dyingSeq > C.dyingSeq);
     }
     if (P.dying && !(pOK && !cOK)){
       // CPUがとどめを刺した場合は赤（CPUがジャスト＋ブースト中なら特大）
-      spawnCpuJustBurst(P.x, P.z, cBoost && cOK);
+      spawnCpuJustBurst(cp.x, cp.z, cBoost && cOK, cp.y);
       return finishWith(false);
     }
     if (C.dying && !(cOK && !pOK)){
       // プレイヤーがとどめを刺した場合は青（ジャスト成功時はブースト連動の演出）
-      if (pOK) spawnJustBurst(C.x, C.z, pBoost);
+      if (pOK) spawnJustBurst(cp.x, cp.z, pBoost, cp.y);
       return finishWith(true);
     }
     // ここまで来るのは「瀕死側だけジャスト成功・相手は失敗」の生存ケースのみ。
@@ -3045,10 +3053,10 @@ function resolvePendingClash(){
       P.vx *= kick; P.vz *= kick;
       C.vx *= kick; C.vz *= kick;
     }
-    triggerClashFX((P.x + C.x) / 2, (P.z + C.z) / 2, 0.55, true);
+    triggerClashFX(cp.x, cp.z, 0.55, true, cp.y);
     // 相殺のバーストは黄色で派手さ控えめ（小さめ・薄め・短め）
-    spawnBurst((P.x + C.x) / 2, (P.z + C.z) / 2, 0xffd34d,
-      { from: 0.8, to: 1.6, dur: 0.22, opacity: 0.55 });
+    spawnBurst(cp.x, cp.z, 0xffd34d,
+      { from: 0.8, to: 1.6, dur: 0.22, opacity: 0.55, y: cp.y });
     addHitstop(0.06);
     showClash('draw', '相殺！');
   } else if (pOK){
@@ -3058,8 +3066,8 @@ function resolvePendingClash(){
     P.spin -= dd.toP;
     C.spin -= dd.toC;
     pushLoser(C, P);
-    triggerClashFX(C.x, C.z, 0.85, true);
-    spawnJustBurst(C.x, C.z, pBoost);   // プレイヤーのジャスト成功＝青
+    triggerClashFX(cp.x, cp.z, 0.85, true, cp.y);
+    spawnJustBurst(cp.x, cp.z, pBoost, cp.y);   // プレイヤーのジャスト成功＝青
     addHitstop(0.08);
     showClash('good', 'ジャスト！');
   } else if (cOK){
@@ -3069,8 +3077,8 @@ function resolvePendingClash(){
     P.spin -= dd.toP;
     C.spin -= dd.toC;
     pushLoser(P, C);
-    triggerClashFX(P.x, P.z, 0.85, true);
-    spawnCpuJustBurst(P.x, P.z, cBoost);   // CPUのジャスト成功（プレイヤー失敗）＝赤。CPUのブースト中は特大
+    triggerClashFX(cp.x, cp.z, 0.85, true, cp.y);
+    spawnCpuJustBurst(cp.x, cp.z, cBoost, cp.y);   // CPUのジャスト成功（プレイヤー失敗）＝赤。CPUのブースト中は特大
     addHitstop(0.08);
     showClash('bad', '失敗…');
   } else {
@@ -3262,7 +3270,8 @@ if (P.launched && C.launched){
       C.vx += nx * push * (invC / invSum); C.vz += nz * push * (invC / invSum);
       const impact = 0.6 + Math.min(1.4, Math.abs(rvn) * 0.12);
       // 接触点で演出（火花・衝撃波・シェイク・効果音）。強い衝突ではヒットストップも
-      triggerClashFX(P.x + nx * P.stats.radius, P.z + nz * P.stats.radius, strength, false);
+      const cpN = contactPoint();
+      triggerClashFX(cpN.x, cpN.z, strength, false, cpN.y);
       if (strength > 0.5) addHitstop(0.06);
       // 与ダメージは攻撃側の「こうげき」倍率だけで決まる（防御・トゲ等の特殊補正は廃止）
       // v20: 素ダメージ全体を CLASH_DMG_SCALE 倍（下限もろとも）
