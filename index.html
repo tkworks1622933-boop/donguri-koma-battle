@@ -181,7 +181,7 @@
   .hud-panel .bar.hp .fill{ background:linear-gradient(90deg,#3d5a8a,#2e4a7a); }
   .hud-panel .bar.bp{ height:8px; border-radius:5px; }
   .hud-panel .bar.bp .fill{ background:linear-gradient(90deg,#d8542e,#c0451f); transition:width .1s linear; }
-  #power-wrap{ margin-top:auto; padding:14px 18px calc(18px + env(safe-area-inset-bottom)) 74px;
+  #power-wrap{ margin-top:auto; padding:14px 18px calc(18px + env(safe-area-inset-bottom));
     display:flex; flex-direction:column; align-items:center; gap:12px; }
   #power-bar-wrap{ width:82%; max-width:340px; height:16px; background:rgba(255,253,246,.8);
     border:2px solid var(--line); border-radius:8px; overflow:hidden; }
@@ -208,7 +208,7 @@
 
   /* ---------- タイミング円 ---------- */
   #timing-wrap{ display:flex; flex-direction:column; align-items:center; gap:4px;
-    height:150px; justify-content:flex-end; }
+    height:126px; justify-content:flex-end; }
   #timing-ring{ width:118px; height:118px; border-radius:50%; flex:none; position:relative;
     border:4px solid var(--accent);
     background:radial-gradient(circle, rgba(207,111,42,.20), rgba(207,111,42,.04) 70%);
@@ -221,9 +221,6 @@
     background:radial-gradient(circle, rgba(201,162,39,.35), rgba(201,162,39,.08) 70%); }
   #timing-ring.bad{ border-color:#b0483a;
     background:radial-gradient(circle, rgba(176,72,58,.32), rgba(176,72,58,.07) 70%); }
-  #clash-msg{ font-size:15px; font-weight:800; color:#6e4520; min-height:1.3em;
-    text-shadow:0 1px 0 rgba(255,250,238,.9); }
-
   /* ---------- 結果 ---------- */
   #screen-result{ align-items:center; justify-content:center; background:rgba(74,45,18,.35); }
   #result-card{ border:4px solid transparent; border-radius:22px; padding:30px 34px; text-align:center;
@@ -308,7 +305,7 @@
     </div>
   </div>
   <div id="power-wrap">
-    <div id="timing-wrap"><div id="timing-ring"></div><div id="clash-msg"></div></div>
+    <div id="timing-wrap"><div id="timing-ring"></div></div>
     <div id="battle-msg"></div>
     <div id="power-bar-wrap"><div id="power-fill"></div></div>
     <button id="launch-btn" class="btn">長押しでパワー</button>
@@ -1485,9 +1482,9 @@ function updateVortexSys(sys, f, mult, dt){
     sys.pos[i * 3 + 1] = by + 0.05 + d.h;
     sys.pos[i * 3 + 2] = bz + Math.sin(d.ang) * rr;
     const k = d.life / d.maxLife;
-    sys.col[i * 3]     = sys.rgb[0] * k;
-    sys.col[i * 3 + 1] = sys.rgb[1] * k;
-    sys.col[i * 3 + 2] = sys.rgb[2] * k;
+    sys.col[i * 3]     = sys.rgb[0] * k * 0.65;   // v57：渦も薄く
+    sys.col[i * 3 + 1] = sys.rgb[1] * k * 0.65;
+    sys.col[i * 3 + 2] = sys.rgb[2] * k * 0.65;
   }
   sys.geo.attributes.position.needsUpdate = true;
   sys.geo.attributes.color.needsUpdate = true;
@@ -1592,7 +1589,7 @@ function updateFlameSys(sys, f, intensity, dt){
       g = sys.mid[1] + (sys.tip[1] - sys.mid[1]) * u;
       b = sys.mid[2] + (sys.tip[2] - sys.mid[2]) * u;
     }
-    const fade = (0.30 + 0.70 * k) * 1.6;   // v43：明るい背景でも色が飛ばないよう強めに
+    const fade = (0.25 + 0.60 * k) * 1.05;   // v57：ブースト表現を薄く（透明度を上げる）
     sys.col[i * 3] = r * fade; sys.col[i * 3 + 1] = g * fade; sys.col[i * 3 + 2] = b * fade;
   }
   sys.geo.attributes.position.needsUpdate = true;
@@ -1833,7 +1830,6 @@ let feedbackUntil = 0;      // タイミング円の結果表示を消す時刻
    これでデモの倍速やヘッドレスシミュレーションでも時間の進みが物理と一致する */
 let btClock = 0;
 const timingRing = document.getElementById('timing-ring');
-const clashMsg = document.getElementById('clash-msg');
 
 function randomBuild(){
   const pick = obj => {
@@ -1881,7 +1877,6 @@ function startBattle(pBuild = selection){
   boostGaugeFillC.style.width = '100%';
   boostRowC.style.display = 'block';
   dyingCounter = 0;
-  clashMsg.textContent = '';
   timingRing.classList.remove('good', 'draw', 'bad');
   timingRing.style.opacity = '0';
   powerFill.style.width = '0%';
@@ -2572,7 +2567,7 @@ function updateMovieTrail(dt, active){
     if (g.life <= 0) continue;
     g.life -= dt;
     if (g.life <= 0){ g.obj.visible = false; g.mat.opacity = 0; continue; }
-    g.mat.opacity = 0.45 * (g.life / 0.40);
+    g.mat.opacity = 0.30 * (g.life / 0.40);   // v57：ムービー残像も薄く（実戦に合わせる）
   }
 }
 
@@ -2886,7 +2881,7 @@ function poseMovieCamera(){
 
 /* ================= 衝突タイミング判定 ================= */
 function showClash(kind, text){
-  clashMsg.textContent = text;
+  // v57：ジャスト！／相殺！等の文字表示は廃止（大樹の指示）。フィードバックは円の色だけ
   timingRing.classList.remove('good', 'draw', 'bad');
   if (kind) timingRing.classList.add(kind);
   feedbackUntil = btClock + 0.7;
@@ -3504,7 +3499,7 @@ function tryCpuBoost(f, o, bs, dt, profKey){
 const TRAIL_MAX = 16;          // 同時に残す残像の数
 const TRAIL_LIFE = 0.5;        // 残像が消えるまでの秒数（v43：長めに残す）
 const TRAIL_INTERVAL = 0.03;   // 残像を置く間隔（秒）
-const TRAIL_OPACITY = 0.5;     // 残像の最大の濃さ（v43：強めに）
+const TRAIL_OPACITY = 0.32;    // 残像の最大の濃さ（v57：薄く。v43では0.5）
 function makeTrailPool(color){ return { ghosts: [], key: '', timer: 0, color }; }   // ghosts: { obj, spinG, mat, life }
 const trailP = makeTrailPool(0x3fa9ff);   // プレイヤー側＝青い残像（デモ対戦ではCPU1）
 const trailC = makeTrailPool(0xff4040);   // CPU側＝赤い残像（デモ対戦ではCPU2）
@@ -3665,7 +3660,6 @@ function updateTimingUI(){
   }
   if (feedbackUntil && btClock > feedbackUntil){
     feedbackUntil = 0;
-    clashMsg.textContent = '';
     timingRing.classList.remove('good', 'draw', 'bad');
   }
   // 古いタップ記録の掃除
@@ -4001,7 +3995,7 @@ function animate(){
       previewCam.aspect = rect.width / Math.max(1, rect.height);
       // v53：コマはステータスパネルより左の空き領域の中央に置く（パネルの実測位置から算出）
       // v54：カメラを寄せて大きく＋注視点を下げて縦も中央に（真ん中の空白対策）
-      const camY = 2.3, camZ = 5.8, lookY = 0.95;
+      const camY = 2.3, camZ = 5.8, lookY = 1.25;   // v57：注視点を上げてコマの表示位置を下げる
       const camDist = Math.hypot(camY - lookY, camZ);
       const visW = 2 * Math.tan(previewCam.fov * Math.PI / 360) * camDist * previewCam.aspect;
       const freeW = Math.max(rect.width * 0.4, panelRect.left - rect.left);
