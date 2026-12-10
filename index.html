@@ -4114,28 +4114,27 @@ function updateModeHud(){
 /* --- CPUの段階付け（ステージ表） ---
    ステージ＝相手の出現順。レベルはCPUジャスト率とブーストAIの頻度に読み替える。
    パーツ強弱グループは全144ビルドをシミュレーション勝率で3等分したもの（BUILD_GROUP_STR）。
-   11以降はハード＋強いグループのまま、ステータス加点（合計 n-10 点を5ステータスへ
-   ランダム配分）とCPUブースト倍率の加算（(n-10)×0.5）が増えていく（上限・圧縮なし） */
+   group:-1 は完全ランダム（全144ビルドから抽選）。
+   v68（大樹の実機FB）：ハード到達までがぬるいためイージー／ノーマル区間を短縮。
+   7以降はハード＋完全ランダムで敵強化開始：ステータス加点は合計 n-6 点を
+   5ステータスへランダム配分。ブースト倍率の加算は従来どおり11以降 (n-10)×0.5
+   （17〜18体目で動きが異常に速くなる壁の位置を維持し、15〜20勝を「強い」目安にする） */
 const STAGE_TABLE = [
   null,
-  { diff:'easy',   group:0 },   // 1：イージー・弱い
-  { diff:'easy',   group:2 },   // 2：イージー・強い
-  { diff:'normal', group:0 },   // 3：ノーマル・弱い
-  { diff:'normal', group:1 },   // 4：ノーマル・普通
-  { diff:'normal', group:1 },   // 5：ノーマル・普通
-  { diff:'normal', group:2 },   // 6：ノーマル・強い
-  { diff:'hard',   group:0 },   // 7：ハード・弱い
-  { diff:'hard',   group:1 },   // 8：ハード・普通
-  { diff:'hard',   group:1 },   // 9：ハード・普通
-  { diff:'hard',   group:2 },   // 10：ハード・強い
+  { diff:'easy',   group:-1 },  // 1：イージー・完全ランダム
+  { diff:'normal', group:1 },   // 2：ノーマル・普通
+  { diff:'normal', group:2 },   // 3：ノーマル・強い
+  { diff:'hard',   group:0 },   // 4：ハード・弱い
+  { diff:'hard',   group:1 },   // 5：ハード・普通
+  { diff:'hard',   group:2 },   // 6：ハード・強い
 ];
 function stageSpec(n){
   if (n < 1) n = 1;
-  if (n <= 10){
+  if (n <= 6){
     const s = STAGE_TABLE[n];
     return { diff: s.diff, group: s.group, bonusPts: 0, boostAdd: 0 };
   }
-  return { diff:'hard', group:2, bonusPts: n - 10, boostAdd: (n - 10) * 0.5 };
+  return { diff:'hard', group:-1, bonusPts: n - 6, boostAdd: Math.max(0, n - 10) * 0.5 };
 }
 
 /* ビルドの強弱グループ表。並びは allBuilds() と同じ順（ヘッド→ボディ→シャフト→
@@ -4156,10 +4155,10 @@ function buildGroupOf(sel){
   return BUILD_GROUP_STR.charCodeAt(idx) - 48;
 }
 function randomBuildFromGroup(group){
-  const pool = _groupPools[group];
+  const pool = group < 0 ? allBuilds() : _groupPools[group];
   return { ...pool[(Math.random() * pool.length) | 0] };
 }
-/* ステージ11以降のステータス加点：合計 pts 点を5ステータスへ1点ずつランダムに配る */
+/* ステージ7以降のステータス加点：合計 pts 点を5ステータスへ1点ずつランダムに配る */
 function randomStatBonus(pts){
   const bonus = { pow:0, stam:0, spd:0, bst:0, wgt:0 };
   const keys = ['pow', 'stam', 'spd', 'bst', 'wgt'];
