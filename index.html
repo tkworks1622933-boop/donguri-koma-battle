@@ -32,10 +32,23 @@
 
   /* ---------- タイトル ---------- */
   /* v67：タイトルは劇画テーマ画＋格ゲー風ロゴ（SVG）。地色はテーマ画の背景色に合わせる */
+  /* v72：背景を通路の壁（オーク横板）に合わせ、イラスト＋ロゴの背後に
+     ぼかした濃茶のプレートを敷いて背景に溶けないようにする */
   #screen-title{ align-items:center; justify-content:center; text-align:center;
-    background:radial-gradient(ellipse at center, rgba(255,246,225,0) 40%, rgba(20,10,2,.45) 100%), #3f220f;
+    background:
+      radial-gradient(ellipse at center, rgba(255,246,225,0) 42%, rgba(43,24,8,.5) 100%),
+      repeating-linear-gradient(90deg, rgba(120,80,35,.10) 0 2px, rgba(255,235,200,.05) 2px 5px, rgba(0,0,0,0) 5px 34px),
+      repeating-linear-gradient(0deg,
+        #7d5a2a 0 2px, #a67c3f 2px 5px, #b98d4f 5px 30px, #ab8145 30px 50px, #8a6530 50px 52px),
+      linear-gradient(#b98d4f, #8a6530);
     padding:calc(8px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom)); }
-  #title-hero{ width:100%; display:flex; flex-direction:column; align-items:center; }
+  #title-hero{ width:100%; display:flex; flex-direction:column; align-items:center;
+    position:relative; }
+  #title-hero::before{ content:''; position:absolute; inset:-4% -6% -2% -6%; z-index:0;
+    background:radial-gradient(ellipse at 50% 46%,
+      rgba(46,26,9,.92) 0%, rgba(46,26,9,.88) 52%, rgba(46,26,9,.45) 72%, rgba(46,26,9,0) 88%);
+    filter:blur(6px); }
+  #title-hero img, #title-hero .title-logo{ position:relative; z-index:1; }
   #title-hero img{ width:84%; max-width:520px; display:block; }
   #title-hero .title-logo{ width:96%; max-width:560px; height:auto; display:block;
     margin-top:-17%; position:relative; }
@@ -51,7 +64,9 @@
       repeating-linear-gradient(0deg,
         #8a6530 0 2px, #b98d4f 2px 4px, #c8a165 4px 20px, #bd9557 20px 34px, #a67c3f 34px 36px),
       linear-gradient(#c8a165, #a67c3f);
-    box-shadow:inset 0 14px 18px rgba(30,16,4,.55), inset 0 -6px 10px rgba(30,16,4,.35); }
+    border-top:7px solid #54350f; border-bottom:7px solid #54350f;
+    box-shadow:inset 0 14px 18px rgba(30,16,4,.55), inset 0 -6px 10px rgba(30,16,4,.35),
+      0 3px 0 rgba(255,240,210,.25), 0 -3px 0 rgba(30,16,4,.35); }
   /* 床：手前に広がるパースで縦板を描く */
   #title-runway::before{ content:''; position:absolute; left:-12%; right:-12%; bottom:-4%;
     height:52%; z-index:0;
@@ -69,7 +84,8 @@
       linear-gradient(0deg, rgba(24,12,2,.5), rgba(24,12,2,0) 22%, rgba(24,12,2,0) 78%, rgba(24,12,2,.62)); }
   #title-runway canvas{ display:block; width:100%; height:100%;
     position:relative; z-index:2; }
-  #screen-title .group-label{ color:#d8b988; }
+  #screen-title .group-label{ color:#3d2408; font-weight:700;
+    text-shadow:0 1px 0 rgba(255,240,210,.45); }
   /* ボタン（v31）: コルク／木目テーマに合わせ、地はベージュで縁取る。
      メイン操作（.btn）は朱の太枠＋朱系の濃い文字で目立たせ、
      サブ（.btn.sub）はこげ茶の細枠＋こげ茶文字にする */
@@ -4149,16 +4165,16 @@ const titleRunway = (() => {
   function spawn(){
     const dir = Math.random() < 0.5 ? 1 : -1;
     const top = buildTopMesh(randomBuildFromGroup(-1), dir > 0 ? 'player' : 'cpu');
-    const scale = 1.15 + Math.random() * 0.25;
+    const scale = 1.0 + Math.random() * 0.2;
     top.scale.setScalar(scale);
     const z = (Math.random() - 0.5) * 1.1;
-    top.position.set(-dir * (halfW + 1.6), -1.05, z);
+    top.position.set(-dir * (halfW + 1.6), -1.52, z);
     top.rotation.z = -dir * 0.16;   // 進行方向へ少し傾ける
     scene.add(top);
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.scale.set(scale, scale * 0.34, 1);
-    shadow.position.set(top.position.x, -1.32, z);
+    shadow.position.set(top.position.x, -1.58, z);
     scene.add(shadow);
     runners.push({ top, shadow, dir, speed: 5.2 + Math.random() * 2.6,
                    spin: 22 + Math.random() * 10, phase: Math.random() * Math.PI * 2 });
@@ -4178,7 +4194,7 @@ const titleRunway = (() => {
     for (let i = runners.length - 1; i >= 0; i--){
       const r = runners[i];
       r.top.position.x += r.dir * r.speed * dt;
-      r.top.position.y = -1.05 + Math.abs(Math.sin(now / 130 + r.phase)) * 0.07;
+      r.top.position.y = -1.52 + Math.abs(Math.sin(now / 130 + r.phase)) * 0.05;
       r.top.children[0].rotation.y += r.spin * dt;   // spinGを回す
       r.shadow.position.x = r.top.position.x;
       if (Math.abs(r.top.position.x) > halfW + 2){
