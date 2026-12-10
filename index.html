@@ -159,13 +159,15 @@
   #sim-card .btns{ display:flex; gap:10px; margin-top:14px; }
   #sim-card .btns .btn{ flex:1 1 0; }
   #build-panel .btn{ width:100%; margin-top:12px; }
-  /* v61：ゲームモード（説明ウインドウ＋開始／レコードの横並び行） */
-  #mode-desc{ margin-top:8px; font-size:13px; line-height:1.55; padding:8px 12px;
+  /* v61→v63：ゲームモード（タイトル画面のチップ＋説明ウインドウ＋開始／レコードの横並び行） */
+  #title-mode{ width:min(340px, 86vw); }
+  #title-mode .group-label{ text-align:left; margin-top:0; }
+  #mode-desc{ margin-top:8px; font-size:13px; line-height:1.55; padding:8px 12px; text-align:left;
     border:2px solid var(--line); border-radius:12px; background:rgba(255,253,246,.75); }
-  #start-row{ display:flex; gap:10px; }
-  #start-row .btn{ margin-top:12px; }
-  #start-row #battle-btn{ flex:1 1 auto; width:auto; }
-  #start-row #record-btn{ flex:0 0 auto; width:auto; }
+  #start-row{ display:flex; gap:10px; margin-top:16px; }
+  #screen-title #start-row .btn{ margin-top:0; }
+  #start-row #play-btn{ flex:1 1 auto; }
+  #start-row #record-btn{ flex:0 0 auto; }
   /* v61：レコード表示モーダル（対戦中メニューと同じ流儀） */
   #record-modal{ position:fixed; inset:0; z-index:20; display:none;
     align-items:center; justify-content:center; background:rgba(46,32,16,.45); }
@@ -277,7 +279,15 @@
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
   <h1>どんぐり<br>コマバトル</h1>
-  <button id="play-btn" class="btn">あそぶ</button>
+  <div id="title-mode">
+    <div class="group-label">ゲームモード</div>
+    <div class="chips" id="chips-mode"></div>
+    <div id="mode-desc"></div>
+    <div id="start-row">
+      <button id="play-btn" class="btn">開始</button>
+      <button id="record-btn" class="btn sub">レコード</button>
+    </div>
+  </div>
   <button id="demo-btn" class="btn sub">デモ対戦</button>
 </div>
 
@@ -298,15 +308,9 @@
     <div class="chips" id="chips-option"></div>
     <div class="group-label">レベル</div>
     <div class="chips" id="chips-difficulty"></div>
-    <div class="group-label">ゲームモード</div>
-    <div class="chips" id="chips-mode"></div>
-    <div id="mode-desc"></div>
     <div class="group-label" style="display:none">ブースト倍率（デバッグ）</div>
     <div class="chips" style="display:none"><input type="number" id="boost-mult-input" class="num-input" value="2" step="0.5" min="0.5" max="50"></div>
-    <div id="start-row">
-      <button id="battle-btn" class="btn">バトル開始</button>
-      <button id="record-btn" class="btn sub">レコード</button>
-    </div>
+    <button id="battle-btn" class="btn">バトル開始</button>
     <div id="build-extra" style="display:none">
     <div class="group-label">デモ対戦</div>
     <div class="demo-set-row"><span>CPU1</span><span class="set-name" id="demo-name-p">ランダム</span><button class="mini-btn" id="demo-set-p">今の組み立てをセット</button><button class="mini-btn" id="demo-clear-p">ランダム</button></div>
@@ -3954,7 +3958,8 @@ function renderSimResults(rows){
 }
 
 /* ================= v61：ゲームモード（対戦／連戦／サドンデス） =================
-   組み立て画面でチップ選択し、開始ボタンでそのモードのランを始める。
+   v63：モード選択UIはタイトル画面に移設（組み立て画面のスクロール回避）。
+   タイトル画面でチップ選択→「開始」で組み立てへ進み、「バトル開始」でそのモードのランを始める。
    レベル選択（イージー／ノーマル／ハード）は対戦モード専用で、連戦・サドンデスでは
    ステージ表（stageSpec）がCPUの難易度・組み立て・補正を決める */
 const MODES = {
