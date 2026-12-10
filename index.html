@@ -3006,12 +3006,14 @@ function markDying(){
      勝者（ジャスト側）もチップダメージを受ける：素ダメ × JUST_DEF_RATE
      × 敗者ブーストの与ダメ追加 × 勝者ブーストの防御
    - ジャスト／相殺の被ダメは素ダメの TAKEN_FLOOR_RATE 倍を下限とする */
+const MODE_DMG_MULT = 1.5;   // v64：連戦／サドンデスは試合を圧縮するため両者ダメージ倍増（対戦・デモは等倍）
 function computeClashDamage(pc, pOK, cOK, pBoost, cBoost){
+  const M = (gameMode === 'gauntlet' || gameMode === 'sudden') ? MODE_DMG_MULT : 1;
   if (pOK && cOK){
     const drawTo = (base, atkBoost, defBoost) => Math.max(
       base * DRAW_DMG_RATE * (atkBoost ? BOOST_ATK_BONUS : 1) * (defBoost ? BOOST_DEF_RATE : 1),
       base * TAKEN_FLOOR_RATE);
-    return { toP: drawTo(pc.dmgToP, cBoost, pBoost), toC: drawTo(pc.dmgToC, pBoost, cBoost) };
+    return { toP: drawTo(pc.dmgToP, cBoost, pBoost) * M, toC: drawTo(pc.dmgToC, pBoost, cBoost) * M };
   }
   if (pOK || cOK){
     const wBoost = pOK ? pBoost : cBoost;   // 勝者（ジャスト側）のブースト発動
@@ -3025,9 +3027,9 @@ function computeClashDamage(pc, pOK, cOK, pBoost, cBoost){
     const winnerTaken = Math.max(
       winnerBase * JUST_DEF_RATE * (lBoost ? BOOST_ATK_BONUS : 1) * (wBoost ? BOOST_DEF_RATE : 1),
       winnerBase * TAKEN_FLOOR_RATE);
-    return pOK ? { toP: winnerTaken, toC: loserTaken } : { toP: loserTaken, toC: winnerTaken };
+    return pOK ? { toP: winnerTaken * M, toC: loserTaken * M } : { toP: loserTaken * M, toC: winnerTaken * M };
   }
-  return { toP: pc.dmgToP, toC: pc.dmgToC };
+  return { toP: pc.dmgToP * M, toC: pc.dmgToC * M };
 }
 
 function resolvePendingClash(){
