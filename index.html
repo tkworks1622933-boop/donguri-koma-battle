@@ -298,6 +298,15 @@
   }
   #battle-msg{ font-size:14px; font-weight:700; color:#6e4520; text-shadow:0 1px 0 rgba(255,250,238,.9);
     min-height:1.3em; }
+  /* v80：判定グレード表示（発射・衝突ジャスト共通）。後でロゴデザインに差し替え予定 */
+  #battle-msg.grade-just, #battle-msg.grade-great, #battle-msg.grade-good, #battle-msg.grade-miss{
+    font-size:30px; font-weight:900; font-style:italic; letter-spacing:.02em; line-height:1.1; }
+  #battle-msg.grade-just{ color:#2e6fd8; text-shadow:0 2px 0 rgba(23,38,66,.35), 0 0 14px rgba(109,184,255,.55); }
+  #battle-msg.grade-great{ color:#5d8a3c; text-shadow:0 2px 0 rgba(52,74,32,.35); }
+  #battle-msg.grade-good{ color:#cf6f2a; text-shadow:0 2px 0 rgba(124,45,18,.30); }
+  #battle-msg.grade-miss{ color:#7d7466; text-shadow:0 2px 0 rgba(74,45,18,.25); }
+  #battle-msg.pop{ animation:gradePop .28s ease-out; }
+  @keyframes gradePop{ 0%{ transform:scale(.4); opacity:0; } 60%{ transform:scale(1.18); opacity:1; } 100%{ transform:scale(1); } }
 
   /* ---------- タイミング円 ---------- */
   #timing-wrap{ display:flex; flex-direction:column; align-items:center; gap:4px;
@@ -345,7 +354,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v79</div>
+  <div id="version-label">v80</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -1984,6 +1993,22 @@ document.getElementById('play-btn').addEventListener('click', () => { ensureAudi
 const launchBtn  = document.getElementById('launch-btn');
 const powerFill  = document.getElementById('power-fill');
 const battleMsg  = document.getElementById('battle-msg');
+/* v80：判定グレード（Just!! / Great! / Good! / Miss...）の表示。
+   指定時間で自動的に消える。次の表示が来たらタイマーを張り替える */
+let battleMsgTimer = null;
+function showGradeMsg(text, cls, ms = 2000){
+  battleMsg.textContent = text;
+  battleMsg.className = cls;
+  void battleMsg.offsetWidth;   // アニメーションを最初から再生させる
+  battleMsg.classList.add('pop');
+  clearTimeout(battleMsgTimer);
+  battleMsgTimer = setTimeout(() => { battleMsg.textContent = ''; battleMsg.className = ''; }, ms);
+}
+function clearBattleMsg(){
+  clearTimeout(battleMsgTimer);
+  battleMsg.textContent = '';
+  battleMsg.className = '';
+}
 const spinBarP   = document.getElementById('spin-player');
 const spinBarC   = document.getElementById('spin-cpu');
 const nameP      = document.getElementById('name-player');
@@ -2094,7 +2119,7 @@ function startBattle(pBuild = selection){
   timingRing.style.transform = 'scale(1)';
   powerFill.style.width = '0%';
   spinBarP.style.width = '100%'; spinBarC.style.width = '100%';
-  battleMsg.textContent = '';
+  clearBattleMsg();
   launchBtn.disabled = false;
   launchBtn.textContent = 'スタート';
   launchBtn.classList.remove('boosting', 'boost-keep');
@@ -3111,10 +3136,11 @@ function poseMovieCamera(){
 
 /* ================= 衝突タイミング判定 ================= */
 function showClash(kind, text){
-  // v57：ジャスト！／相殺！等の文字表示は廃止（大樹の指示）。フィードバックは円の色だけ
+  // v57で文字表示は廃止していたが、v80で判定グレード（Just!! / Miss...）として復活（大樹の指示）
   timingRing.classList.remove('good', 'draw', 'bad');
   if (kind) timingRing.classList.add(kind);
   feedbackUntil = btClock + 0.7;
+  if (text) showGradeMsg(text, text === 'Just!!' ? 'grade-just' : 'grade-miss', 1200);
 }
 
 /* 衝突の物理（跳ね返り）は即時適用し、スピンダメージだけをここに預ける。
@@ -3302,7 +3328,7 @@ function resolvePendingClash(){
     spawnBurst(cp.x, cp.z, 0xffd34d,
       { from: 0.8, to: 1.6, dur: 0.22, opacity: 0.55, y: cp.y });
     addHitstop(0.06);
-    showClash('draw', '相殺！');
+    showClash('draw', 'Just!!');   // 相殺もプレイヤーのジャスト成功として表示
   } else if (pOK){
     C.fails++;
     // 敗者は大ダメージ、ジャストした側もチップダメージを受ける（computeClashDamage）
@@ -3313,7 +3339,7 @@ function resolvePendingClash(){
     triggerClashFX(cp.x, cp.z, 0.85, true, cp.y, [0.4, 0.72, 1.0], 0x6db8ff);
     spawnJustBurst(cp.x, cp.z, pBoost, cp.y);   // プレイヤーのジャスト成功＝青
     addHitstop(0.08);
-    showClash('good', 'ジャスト！');
+    showClash('good', 'Just!!');
   } else if (cOK){
     P.fails++;
     // 敗者は大ダメージ、ジャストした側もチップダメージを受ける（computeClashDamage）
@@ -3324,12 +3350,12 @@ function resolvePendingClash(){
     triggerClashFX(cp.x, cp.z, 0.85, true, cp.y, [1.0, 0.34, 0.28], 0xff6a5e);
     spawnCpuJustBurst(cp.x, cp.z, cBoost, cp.y);   // CPUのジャスト成功（プレイヤー失敗）＝赤。CPUのブースト中は特大
     addHitstop(0.08);
-    showClash('bad', '失敗…');
+    showClash('bad', 'Miss...');
   } else {
     P.fails++; C.fails++;
     P.spin -= pc.dmgToP;
     C.spin -= pc.dmgToC;
-    showClash('bad', '失敗…');
+    showClash('bad', 'Miss...');
   }
   // v21: 瀕死のまま生存したコマは、チップダメージを受けてもスピン0のまま
   // （マイナスにはしない。瀕死フラグも解けないので、次の接触で改めて決着判定になる）
@@ -3638,6 +3664,8 @@ function startLaunchTiming(){
   launchRing.style.opacity = '1';
   launchRing.style.transform = `scale(${launchRingScale})`;
   launchBtn.textContent = 'タップ！';
+  clearTimeout(battleMsgTimer);
+  battleMsg.className = '';
   battleMsg.textContent = '円が重なった瞬間にタップ！';
 }
 function judgeLaunch(auto = false){
@@ -3651,10 +3679,13 @@ function judgeLaunch(auto = false){
   if (perfect){
     power = 100;
     fighters.player.stats.maxSpin *= 1.15;   // ジャスト発射バフ：最大HP+15%
-    battleMsg.textContent = 'ジャスト発射！';
-  } else {
-    battleMsg.textContent = '';
   }
+  // v80：誤差で4段階のグレード表示（2秒で消える）。バフは従来通りJust!!のみ
+  const grade = err <= 0.12 ? ['Just!!', 'grade-just']
+              : err <= 0.35 ? ['Great!', 'grade-great']
+              : err <= 0.8  ? ['Good!', 'grade-good']
+              :               ['Miss...', 'grade-miss'];
+  showGradeMsg(grade[0], grade[1], 2000);
   timingRing.classList.remove('good', 'draw', 'bad');
   timingRing.classList.add(perfect ? 'good' : err <= 0.35 ? 'draw' : 'bad');
   setTimeout(() => timingRing.classList.remove('good', 'draw', 'bad'), 900);
@@ -4442,7 +4473,7 @@ function beginSuddenTransition(){
   });
   suddenTrans = { t: 0, mats, healed: false };
   phase = 'intermission';
-  battleMsg.textContent = `${modeWins}体撃破！`;
+  clearTimeout(battleMsgTimer); battleMsg.className = ''; battleMsg.textContent = `${modeWins}体撃破！`;
   updateModeHud();
 }
 
@@ -4500,7 +4531,7 @@ function spawnSuddenNext(){
   firstClash = false; pendingClash = null; tapTimes = []; fightTime = 0;
   dyingCounter = 0;
   finishSeq = null;
-  battleMsg.textContent = '';
+  clearBattleMsg();
   launchFighter(fighters.cpu, CPU_START_HOUR, CPU_TARGET_HOUR, 45 + Math.random() * 50);
   phase = 'fight';
   updateModeHud();
