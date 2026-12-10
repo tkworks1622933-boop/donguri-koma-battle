@@ -355,7 +355,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v81</div>
+  <div id="version-label">v82</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -455,6 +455,7 @@
   <div id="battle-menu">
     <div class="menu-card">
       <button id="menu-resume" class="btn">再開</button>
+      <button id="menu-sound" class="btn sub">音：ON</button>
       <button id="menu-build" class="btn sub">組み立てにもどる</button>
       <button id="menu-title" class="btn sub">タイトルにもどる</button>
     </div>
@@ -1815,12 +1816,26 @@ let hitstop = 0;   // 残り秒（実時間）。この間バトルの時間経�
 function addHitstop(sec){ hitstop = Math.max(hitstop, sec); }
 
 /* --- 効果音（WebAudioで合成。ユーザー操作を起点に開始する） --- */
-let audioCtx = null, noiseBuf = null;
+let audioCtx = null, noiseBuf = null, masterGain = null;
+/* v82：SE全般。音はすべてWebAudio合成（音声ファイルなし）。
+   ON/OFFはバトルメニューで切り替え、localStorageに保存 */
+let soundOn = true;
+try { soundOn = localStorage.getItem('donguriKoma.sound') !== 'off'; } catch(e){}
+function setSoundOn(on){
+  soundOn = on;
+  try { localStorage.setItem('donguriKoma.sound', on ? 'on' : 'off'); } catch(e){}
+  if (masterGain) masterGain.gain.value = on ? 0.9 : 0;
+  const b = document.getElementById('menu-sound');
+  if (b) b.textContent = on ? '音：ON' : '音：OFF';
+}
 function ensureAudio(){
   if (!audioCtx){
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = soundOn ? 0.9 : 0;
+    masterGain.connect(audioCtx.destination);
     noiseBuf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * 0.1), audioCtx.sampleRate);
     const ch = noiseBuf.getChannelData(0);
     for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
@@ -1838,7 +1853,7 @@ function playHit(strength, just){
   osc.frequency.exponentialRampToValueAtTime(55, t + 0.1);
   og.gain.setValueAtTime(vol, t);
   og.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-  osc.connect(og); og.connect(audioCtx.destination);
+  osc.connect(og); og.connect(masterGain);
   osc.start(t); osc.stop(t + 0.14);
   // 金属的なアタック：バンドパスを通したノイズバースト
   const src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
@@ -1847,7 +1862,7 @@ function playHit(strength, just){
   const ng = audioCtx.createGain();
   ng.gain.setValueAtTime(vol * 0.8, t);
   ng.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-  src.connect(bp); bp.connect(ng); ng.connect(audioCtx.destination);
+  src.connect(bp); bp.connect(ng); ng.connect(masterGain);
   src.start(t); src.stop(t + 0.09);
   if (just){
     // ジャスト時は明るい上音を重ねる
@@ -1857,9 +1872,80 @@ function playHit(strength, just){
     o2.frequency.exponentialRampToValueAtTime(1180, t + 0.08);
     g2.gain.setValueAtTime(vol * 0.35, t);
     g2.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    o2.connect(g2); g2.connect(audioCtx.destination);
+    o2.connect(g2); g2.connect(masterGain);
     o2.start(t); o2.stop(t + 0.13);
   }
+}
+
+/* --- v82：SE各種（トーン／ノイズの組み合わせ） --- */
+function tone(f0, f1, dur, { type = 'triangle', vol = 0.2, delay = 0 } = {}){
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime + delay;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(masterGain);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function noiseSweep(f0, f1, dur, { vol = 0.2, delay = 0, q = 1.2 } = {}){
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime + delay;
+  const src = audioCtx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass'; bp.Q.value = q;
+  bp.frequency.setValueAtTime(f0, t);
+  bp.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.35);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(bp); bp.connect(g); g.connect(masterGain);
+  src.start(t); src.stop(t + dur + 0.02);
+}
+function playUi(){ tone(620, 840, 0.06, { vol: 0.10 }); }
+function playGrade(cls){
+  if (cls === 'grade-just'){ [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.16, { vol: 0.20, delay: i * 0.055 })); }
+  else if (cls === 'grade-great'){ [659, 880].forEach((f, i) => tone(f, f, 0.14, { vol: 0.18, delay: i * 0.07 })); }
+  else if (cls === 'grade-good'){ tone(587, 587, 0.13, { vol: 0.16 }); }
+  else { tone(233, 147, 0.28, { type: 'sawtooth', vol: 0.10 }); }
+}
+function playLaunchWhoosh(){ noiseSweep(350, 2600, 0.38, { vol: 0.22 }); }
+function playBoost(isPlayer){
+  tone(isPlayer ? 220 : 175, isPlayer ? 880 : 540, 0.36, { type: 'sawtooth', vol: 0.10 });
+  noiseSweep(500, 3000, 0.36, { vol: 0.12 });
+}
+function playWin(){ [523, 659, 784, 1047].forEach((f, i) => { tone(f, f, 0.24, { vol: 0.20, delay: i * 0.11 }); tone(f * 2, f * 2, 0.24, { vol: 0.06, delay: i * 0.11 }); }); }
+function playLose(){ [392, 330, 262].forEach((f, i) => tone(f, f * 0.97, 0.30, { vol: 0.16, delay: i * 0.16 })); }
+function playClear(){ [784, 1047].forEach((f, i) => tone(f, f, 0.18, { vol: 0.18, delay: i * 0.09 })); }
+function playHeal(){ [1047, 1319, 1568].forEach((f, i) => tone(f, f, 0.20, { type: 'sine', vol: 0.12, delay: i * 0.08 })); }
+function playGuts(){ playHit(1.0, true); tone(98, 196, 0.4, { type: 'sawtooth', vol: 0.14 }); }
+/* 発射タイミング中、円が縮むにつれて音程が上がるガイド音 */
+let launchTone = null;
+function startLaunchTone(){
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  stopLaunchTone();
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sine'; o.frequency.value = 280;
+  g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.045, audioCtx.currentTime + 0.08);
+  o.connect(g); g.connect(masterGain);
+  o.start();
+  launchTone = { o, g };
+}
+function updateLaunchTone(){
+  if (!launchTone || !audioCtx) return;
+  const k = Math.max(0, Math.min(1, (3.4 - launchRingScale) / 2.4));   // scale3.4→1で0→1
+  launchTone.o.frequency.setTargetAtTime(280 + k * 640, audioCtx.currentTime, 0.02);
+}
+function stopLaunchTone(){
+  if (!launchTone || !audioCtx) { launchTone = null; return; }
+  const { o, g } = launchTone;
+  launchTone = null;
+  g.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.02);
+  o.stop(audioCtx.currentTime + 0.12);
 }
 
 /* --- 衝突演出のまとめ役：接触点で一式を発火する --- */
@@ -2121,6 +2207,7 @@ function startBattle(pBuild = selection){
   powerFill.style.width = '0%';
   spinBarP.style.width = '100%'; spinBarC.style.width = '100%';
   clearBattleMsg();
+  stopLaunchTone();
   launchBtn.disabled = false;
   launchBtn.textContent = 'スタート';
   launchBtn.classList.remove('boosting', 'boost-keep');
@@ -2178,6 +2265,7 @@ function endBattle(win, reason, delayMs = 700){
   setTimeout(() => {
     if (screen === 'battle'){
       document.getElementById('screen-result').classList.add('active');
+      if (!demoMode){ if (win) playWin(); else playLose(); }
       if (demoMode){
         // 結果を約3秒表示してから、次のデモ対戦を自動で始める
         demoTimer = setTimeout(startNextDemo, 3000);
@@ -3244,6 +3332,7 @@ function resolvePendingClash(){
       P.dying = false;
       P.spin = P.stats.maxSpin * GUTS_SPIN_RATE;
       spawnBurst(P.x, P.z, 0xffd700, { from: 1.2, to: 3.4, dur: 0.45, opacity: 1.0 });
+      playGuts();
     }
   }
   // 瀕死のコマが関わる衝突は、通常の結果適用より先に決着を判定する。
@@ -3356,6 +3445,7 @@ function resolvePendingClash(){
     P.fails++; C.fails++;
     P.spin -= pc.dmgToP;
     C.spin -= pc.dmgToC;
+    playHit(0.35, false);
     showClash('bad', 'Miss...');
   }
   // v21: 瀕死のまま生存したコマは、チップダメージを受けてもスピン0のまま
@@ -3673,6 +3763,7 @@ function startLaunchTiming(){
   clearTimeout(battleMsgTimer);
   battleMsg.className = '';
   battleMsg.textContent = '円が重なった瞬間にタップ！';
+  startLaunchTone();
 }
 function judgeLaunch(auto = false){
   if (launchStep !== 'timing' || phase !== 'ready' || !fighters) return;
@@ -3692,6 +3783,8 @@ function judgeLaunch(auto = false){
               : err <= 0.8  ? ['Good!', 'grade-good']
               :               ['Miss...', 'grade-miss'];
   showGradeMsg(grade[0], grade[1], 2000);
+  stopLaunchTone();
+  playGrade(grade[1]);
   timingRing.classList.remove('good', 'draw', 'bad');
   timingRing.classList.add(perfect ? 'good' : err <= 0.35 ? 'draw' : 'bad');
   setTimeout(() => timingRing.classList.remove('good', 'draw', 'bad'), 900);
@@ -3714,6 +3807,7 @@ launchBtn.addEventListener('pointerdown', e => {
 });
 /* 両コマを同時に発射してバトルを開始する（通常モード・デモ対戦で共用） */
 function launchBoth(pPower, cPower){
+  playLaunchWhoosh();
   launchFighter(fighters.player, PLAYER_START_HOUR, PLAYER_TARGET_HOUR, pPower);
   launchFighter(fighters.cpu, CPU_START_HOUR, CPU_TARGET_HOUR, cPower);
   phase = 'fight'; fightTime = 0; cpuTimer = -1;
@@ -3747,6 +3841,7 @@ function cpuBoostMult(){ return boostMultOf(boostC, cpuBoostBase >= 0 ? cpuBoost
 
 /* ブーストを発動させる（プレイヤーはタップ、CPUはAIが呼ぶ）。発動でゲージは全消費扱い */
 function activateBoost(bs){
+  playBoost(bs === boostP);
   bs.canUse = false;
   bs.fullT = -1;
   bs.startT = btClock;
@@ -4069,6 +4164,14 @@ function leaveBattle(dest){
 }
 document.getElementById('menu-btn').addEventListener('click', () => setMenu(true));
 document.getElementById('menu-resume').addEventListener('click', () => setMenu(false));
+document.getElementById('menu-sound').addEventListener('click', () => { ensureAudio(); setSoundOn(!soundOn); });
+setSoundOn(soundOn);   // 保存済みのON/OFFをボタン表示に反映
+/* v82：ボタン類のタップ音（発射ボタンはグレード音と重なるので除外） */
+document.addEventListener('click', e => {
+  if (!e.target.closest) return;
+  if (e.target.closest('#launch-btn')) return;
+  if (e.target.closest('button')){ ensureAudio(); playUi(); }
+});
 document.getElementById('menu-build').addEventListener('click', () => leaveBattle('build'));
 document.getElementById('menu-title').addEventListener('click', () => leaveBattle('title'));
 document.getElementById('build-title-btn').addEventListener('click', () => showScreen('title'));
@@ -4468,6 +4571,7 @@ const SUDDEN_HEAL_RATE = 0.5;   // 回復量（最大HPに対する割合。当�
 
 function beginSuddenTransition(){
   const L = finishSeq.loser;
+  playClear();
   modeWins++;
   if (modeWins > bestSudden){ bestSudden = modeWins; saveBest(RECORD_KEYS.sudden, bestSudden); }
   // 敗れた敵のマテリアルを集めてフェードできるようにする（組み立てごとに作られるので触ってよい）
@@ -4514,6 +4618,7 @@ function updateSuddenTransition(dt){
     P.spin = Math.min(P.stats.maxSpin, P.spin + P.stats.maxSpin * SUDDEN_HEAL_RATE);
     if (P.spin > 0) P.dying = false;
     // v66：回復の見た目は「緑の光の筒」がメイン（コマを包んでフェードアウト）。リングは併用
+    playHeal();
     spawnHealCylinder(P);
     spawnRing(P.x, P.z, 0.9, true, 0x7ac74f);
   }
@@ -4636,6 +4741,7 @@ function animate(){
     if (!menuOpen){
     if (phase === 'ready' && launchStep === 'timing'){
       launchRingScale -= dt * launchSpeed;
+      updateLaunchTone();
       launchRing.style.transform = `scale(${Math.max(launchRingScale, 0).toFixed(3)})`;
       if (launchRingScale <= 0.35) judgeLaunch(true);
     }
