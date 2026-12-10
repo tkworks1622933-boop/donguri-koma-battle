@@ -3006,14 +3006,16 @@ function markDying(){
      勝者（ジャスト側）もチップダメージを受ける：素ダメ × JUST_DEF_RATE
      × 敗者ブーストの与ダメ追加 × 勝者ブーストの防御
    - ジャスト／相殺の被ダメは素ダメの TAKEN_FLOOR_RATE 倍を下限とする */
-const MODE_DMG_MULT = 1.5;   // v64：連戦／サドンデスは試合を圧縮するため両者ダメージ倍増（対戦・デモは等倍）
+const MODE_DMG_MULT = 2.0;   // v64-65：連戦／サドンデスは試合を圧縮するため両者ダメージ倍増（対戦・デモは等倍）
 function computeClashDamage(pc, pOK, cOK, pBoost, cBoost){
   const M = (gameMode === 'gauntlet' || gameMode === 'sudden') ? MODE_DMG_MULT : 1;
+  const P_ATK = gameMode === 'sudden' ? 1.3 : 1;    // v65：サドンデス限定ハンディ（プレイヤー与ダメ増）
+  const P_DEF = gameMode === 'sudden' ? 0.75 : 1;   // v65：サドンデス限定ハンディ（プレイヤー被ダメ減）
   if (pOK && cOK){
     const drawTo = (base, atkBoost, defBoost) => Math.max(
       base * DRAW_DMG_RATE * (atkBoost ? BOOST_ATK_BONUS : 1) * (defBoost ? BOOST_DEF_RATE : 1),
       base * TAKEN_FLOOR_RATE);
-    return { toP: drawTo(pc.dmgToP, cBoost, pBoost) * M, toC: drawTo(pc.dmgToC, pBoost, cBoost) * M };
+    return { toP: drawTo(pc.dmgToP, cBoost, pBoost) * M * P_DEF, toC: drawTo(pc.dmgToC, pBoost, cBoost) * M * P_ATK };
   }
   if (pOK || cOK){
     const wBoost = pOK ? pBoost : cBoost;   // 勝者（ジャスト側）のブースト発動
@@ -3027,9 +3029,9 @@ function computeClashDamage(pc, pOK, cOK, pBoost, cBoost){
     const winnerTaken = Math.max(
       winnerBase * JUST_DEF_RATE * (lBoost ? BOOST_ATK_BONUS : 1) * (wBoost ? BOOST_DEF_RATE : 1),
       winnerBase * TAKEN_FLOOR_RATE);
-    return pOK ? { toP: winnerTaken * M, toC: loserTaken * M } : { toP: loserTaken * M, toC: winnerTaken * M };
+    return pOK ? { toP: winnerTaken * M * P_DEF, toC: loserTaken * M * P_ATK } : { toP: loserTaken * M * P_DEF, toC: winnerTaken * M * P_ATK };
   }
-  return { toP: pc.dmgToP * M, toC: pc.dmgToC * M };
+  return { toP: pc.dmgToP * M * P_DEF, toC: pc.dmgToC * M * P_ATK };
 }
 
 function resolvePendingClash(){
@@ -4021,7 +4023,7 @@ function updateModeHud(){
   if (demoMode || !modeActive){ modeBadge.style.display = 'none'; return; }
   modeBadge.style.display = '';
   modeBadge.textContent = gameMode === 'gauntlet'
-    ? `${modeStage}戦目・${modeWins}連勝中`
+    ? `${modeWins}連勝中`
     : `${modeWins}体撃破`;
 }
 
@@ -4144,7 +4146,7 @@ function updateResultCard(win){
    開始時と同じダッシュで入ってきて、そのまま対戦が再開する。
    プレイヤーのHP・ブーストゲージ・バトル内時計は持ち越す（リセットしない） */
 let suddenTrans = null;   // { t, mats, healed }
-const SUDDEN_HEAL_RATE = 0.3;   // 回復量（最大HPに対する割合。当面の値で、後で調整する）
+const SUDDEN_HEAL_RATE = 0.5;   // 回復量（最大HPに対する割合。当面の値で、後で調整する）
 
 function beginSuddenTransition(){
   const L = finishSeq.loser;
