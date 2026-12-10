@@ -159,6 +159,34 @@
   #sim-card .btns{ display:flex; gap:10px; margin-top:14px; }
   #sim-card .btns .btn{ flex:1 1 0; }
   #build-panel .btn{ width:100%; margin-top:12px; }
+  /* v61：ゲームモード（説明ウインドウ＋開始／レコードの横並び行） */
+  #mode-desc{ margin-top:8px; font-size:13px; line-height:1.55; padding:8px 12px;
+    border:2px solid var(--line); border-radius:12px; background:rgba(255,253,246,.75); }
+  #start-row{ display:flex; gap:10px; }
+  #start-row .btn{ margin-top:12px; }
+  #start-row #battle-btn{ flex:1 1 auto; width:auto; }
+  #start-row #record-btn{ flex:0 0 auto; width:auto; }
+  /* v61：レコード表示モーダル（対戦中メニューと同じ流儀） */
+  #record-modal{ position:fixed; inset:0; z-index:20; display:none;
+    align-items:center; justify-content:center; background:rgba(46,32,16,.45); }
+  #record-modal.open{ display:flex; }
+  #record-modal .menu-card{
+    width:min(300px, 84vw); display:flex; flex-direction:column; gap:10px;
+    border:3px solid transparent; border-radius:16px; padding:18px;
+    background:linear-gradient(rgba(255,250,238,.92),rgba(255,250,238,.92)) padding-box,
+      var(--cork-photo) padding-box,
+      var(--cork-img) padding-box,
+      var(--wood-img) border-box, linear-gradient(#8a5a2e,#6e4520) border-box;
+    background-size:auto, cover, 256px 256px, 256px 256px, auto;
+    box-shadow:0 10px 30px rgba(46,32,16,.4);
+  }
+  #record-modal .menu-card .btn{ width:100%; }
+  .record-title{ margin:0; font-size:18px; font-weight:900; text-align:center; }
+  .record-line{ margin:0; font-size:15px; font-weight:700; }
+  /* v61：バトルHUD中央のモードバッジ（ステージ／連勝・撃破数） */
+  #mode-badge{ flex:0 0 auto; align-self:flex-start; margin-top:2px; font-size:12px; font-weight:800;
+    color:#5e3b1b; border:2px solid #5e3b1b; border-radius:999px; padding:5px 10px;
+    background:linear-gradient(#f8eed6,#f3e5c4); white-space:nowrap; box-shadow:0 3px 8px rgba(110,69,32,.18); }
 
   /* ---------- バトル ---------- */
   /* 上部HUD：左右2つの枠パネル（木枠＋内側はコルク写真）に、名前／HPバー（藍）／
@@ -236,6 +264,9 @@
   #result-title{ font-size:48px; font-weight:900; font-style:italic; letter-spacing:.01em;
     white-space:nowrap; margin:0 0 22px; color:#c0451f; text-shadow:0 3px 0 rgba(124,45,18,.30); }
   #result-title.lose{ color:#2e4a7a; text-shadow:0 3px 0 rgba(23,38,66,.30); }
+  /* v61：連戦／サドンデスの結果サブ表示（連勝数・撃破数） */
+  #result-sub{ font-size:17px; font-weight:800; margin:-10px 0 18px; color:var(--ink); }
+  #result-sub:empty{ display:none; margin:0; }
   #result-card .btns{ display:flex; flex-direction:row; gap:12px; }
   #result-card .btns .btn{ flex:1 1 0; white-space:nowrap; padding-left:10px; padding-right:10px; }
 </style>
@@ -267,9 +298,15 @@
     <div class="chips" id="chips-option"></div>
     <div class="group-label">レベル</div>
     <div class="chips" id="chips-difficulty"></div>
+    <div class="group-label">ゲームモード</div>
+    <div class="chips" id="chips-mode"></div>
+    <div id="mode-desc"></div>
     <div class="group-label" style="display:none">ブースト倍率（デバッグ）</div>
     <div class="chips" style="display:none"><input type="number" id="boost-mult-input" class="num-input" value="2" step="0.5" min="0.5" max="50"></div>
-    <button id="battle-btn" class="btn">バトル開始</button>
+    <div id="start-row">
+      <button id="battle-btn" class="btn">バトル開始</button>
+      <button id="record-btn" class="btn sub">レコード</button>
+    </div>
     <div id="build-extra" style="display:none">
     <div class="group-label">デモ対戦</div>
     <div class="demo-set-row"><span>CPU1</span><span class="set-name" id="demo-name-p">ランダム</span><button class="mini-btn" id="demo-set-p">今の組み立てをセット</button><button class="mini-btn" id="demo-clear-p">ランダム</button></div>
@@ -294,6 +331,7 @@
         <div class="bar bp" id="boost-gauge-wrap"><div class="fill" id="boost-gauge-fill"></div></div>
       </div>
     </div>
+    <div id="mode-badge" style="display:none"></div>
     <div class="hud-panel" id="panel-cpu">
       <div class="pname" id="name-cpu">CPU</div>
       <div class="bar-label">HP</div>
@@ -321,6 +359,16 @@
   </div>
 </div>
 
+<!-- レコード（v61） -->
+<div id="record-modal">
+  <div class="menu-card">
+    <p class="record-title">レコード</p>
+    <p class="record-line">連戦ベスト：<span id="record-gauntlet">0</span>連勝</p>
+    <p class="record-line">サドンデスベスト：<span id="record-sudden">0</span>体撃破</p>
+    <button id="record-close" class="btn sub">閉じる</button>
+  </div>
+</div>
+
 <!-- バランス検証 -->
 <div id="screen-sim" class="screen">
   <div id="sim-card">
@@ -340,6 +388,7 @@
 <div id="screen-result" class="screen">
   <div id="result-card">
     <p id="result-title">You Win!</p>
+    <p id="result-sub"></p>
     <div class="btns" id="result-btns">
       <button id="rematch-btn" class="btn">再戦</button>
       <button id="rebuild-btn" class="btn sub">組み立てへ</button>
@@ -408,7 +457,7 @@ const STAT_KEYS = [
   ['wgt','ウエイト', '#5e3b1b'], ['bst','ブースト', '#cc6a1e'],
 ];
 
-function calcStats(sel){
+function calcStats(sel, bonusSt = null){
   const a = PANTS[sel.pants], b = BODIES[sel.body], o = OPTIONS[sel.option], x = AXES[sel.axis];
   const st = {};
   for (const [k] of STAT_KEYS){
@@ -429,6 +478,11 @@ function calcStats(sel){
       if (!took) break;
     }
     st[to] += amount - left;
+  }
+  if (bonusSt){
+    // v61：ステージ11以降のCPU加点。付け替え後のステータスにそのまま足す
+    // （通常ビルドの総計60を超えてよい）。派生ステータスは加点後の値から下の式で求める
+    for (const [k] of STAT_KEYS) st[k] += bonusSt[k] || 0;
   }
   return {
     st,
@@ -1765,6 +1819,7 @@ function buildDifficultyChips(){
     btn.textContent = def.name;
     btn.addEventListener('click', () => {
       difficulty = value;
+      cpuDiffKey = value;   // レベル選択は対戦モードのCPU難易度に即反映される
       CPU_TAP_RATE = DIFFICULTY_RATES[value];
       for (const c of wrap.children) c.classList.remove('sel');
       btn.classList.add('sel');
@@ -1810,6 +1865,9 @@ let fighters = null;      // { player, cpu }
 let demoMode = false;     // デモ対戦（CPU同士の自動対戦）かどうか
 let demoTimer = null;     // デモ対戦の自動発射／次の対戦への移行タイマー
 let cpuBuild = null;
+let cpuBonusSt = null;     // v61：ステージ11以降のCPUステータス加点（{pow,stam,spd,bst,wgt}。通常は null）
+let cpuBoostBase = -1;     // v61：CPU側ブースト倍率の基準値の上書き（-1＝プレイヤーと同じ BOOST_MULT）
+let cpuDiffKey = 'normal'; // CPUの実効難易度キー（対戦＝レベル選択／連戦・サドンデス＝ステージ表で差し替え）
 let phase = 'ready';      // ready | fight | finish | done
 let charging = false, power = 0;
 let fightTime = 0, cpuTimer = -1;
@@ -1846,11 +1904,11 @@ function randomBuild(){
   return { pants:pick(PANTS), body:pick(BODIES), axis:pick(AXES), option:pick(OPTIONS) };
 }
 
-function makeFighter(sel, side){
+function makeFighter(sel, side, bonusSt = null){
   const mesh = buildTopMesh(sel, side);
   mesh.visible = false;
   battleScene.add(mesh);
-  const stats = calcStats(sel);
+  const stats = calcStats(sel, bonusSt);
   return {
     sel, stats, mesh,
     x:0, z:0, vx:0, vz:0, spin: stats.maxSpin,   // 体力は最大値で始める
@@ -1869,7 +1927,7 @@ function startBattle(pBuild = selection){
       disposeTop(f.mesh);
     }
   }
-  fighters = { player: makeFighter(pBuild, 'player'), cpu: makeFighter(cpuBuild, 'cpu') };
+  fighters = { player: makeFighter(pBuild, 'player'), cpu: makeFighter(cpuBuild, 'cpu', cpuBonusSt) };
   finishSeq = null;   // 決着演出の状態もリセット（カメラ・姿勢・スローは通常に戻る）
   clearMovie();       // 決着ムービーのステージ上のコマも片付ける
   phase = 'ready'; charging = false; power = 0; fightTime = 0; cpuTimer = -1; btClock = 0;
@@ -1935,6 +1993,14 @@ function endBattle(win, reason, delayMs = 700){
     titleEl.textContent = win ? 'You Win!' : 'You Lose...';
     titleEl.classList.toggle('lose', !win);
   }
+  lastResultWin = win;
+  // v61：連戦で勝った場合は連勝数を確定させ、ベストを更新する
+  // （サドンデスのベストは撃破のたびに beginSuddenTransition で更新済み）
+  if (modeActive && !demoMode && gameMode === 'gauntlet' && win){
+    modeWins = modeStage;
+    if (modeWins > bestGauntlet){ bestGauntlet = modeWins; saveBest(RECORD_KEYS.gauntlet, bestGauntlet); }
+  }
+  updateResultCard(win);
   setTimeout(() => {
     if (screen === 'battle'){
       document.getElementById('screen-result').classList.add('active');
@@ -2036,6 +2102,11 @@ function startFinish(win, winnerJ, loserJ, winnerBoost, loserBoost){
   // 盤面側の敗者は動かさず、ムービー終了時に completeFinish が結果カードを出す。
   // v26：ムービー決着の結果表示は盤面に戻らず、ズームした勝者のムービー画面のまま
   finishSeq.movie = finishRoute(pattern) === 'movie';
+  // v61：サドンデスではムービーを挟まず、盤面側の決着モーションを短縮して次へつなぐ
+  if (gameMode === 'sudden' && modeActive){
+    finishSeq.movie = false;
+    finishSeq.prm = { ...prm, dur: Math.max(0.9, prm.dur * 0.55) };
+  }
   if (finishSeq.movie){
     finishSeq.prm = { ...prm, dur: MOVIE_DUR };
     setupMovie(finishSeq);
@@ -2263,6 +2334,8 @@ function completeFinish(){
   s.done = true;
   applyFinishPose(s, 0);
   if (s.movie) setupMovieResultHold();
+  // v61：サドンデスで勝った場合は結果カードを出さず、その場で次の敵へつなぐ
+  if (gameMode === 'sudden' && modeActive && s.win){ beginSuddenTransition(); return; }
   endBattle(s.win, 'finish', 0);
 }
 /* 決着演出中のカメラ。cuts パターンは 寄り→引き（通常）→真上 の3カメ切り替え、
@@ -3418,16 +3491,18 @@ window.addEventListener('pointercancel', releaseLaunch);
 /* --- ブーストの状態遷移（プレイヤー側・CPU側とも同じ仕様で対称） ---
    発動し、持続時間（gaugeMax）の間は BOOST_MULT。
    発動が切れたら続く BOOST_FADE 秒で通常速度（×1.0）へ戻る */
-function boostMultOf(bs){
+function boostMultOf(bs, base = BOOST_MULT){
   if (phase !== 'fight') return 1;
   const now = btClock;
-  if (now < bs.endT) return BOOST_MULT;   // 発動中
+  if (now < bs.endT) return base;   // 発動中
   if (bs.endT >= 0 && now - bs.endT < BOOST_FADE)
-    return 1 + (BOOST_MULT - 1) * (1 - (now - bs.endT) / BOOST_FADE);
+    return 1 + (base - 1) * (1 - (now - bs.endT) / BOOST_FADE);
   return 1;
 }
 function currentBoostMult(){ return boostMultOf(boostP); }   // プレイヤー側
-function cpuBoostMult(){ return boostMultOf(boostC); }       // CPU側
+/* CPU側：ステージ11以降は基準値そのものが上がる（cpuBoostBase）。
+   プレイヤー側の倍率には影響しない */
+function cpuBoostMult(){ return boostMultOf(boostC, cpuBoostBase >= 0 ? cpuBoostBase : BOOST_MULT); }       // CPU側
 
 /* ブーストを発動させる（プレイヤーはタップ、CPUはAIが呼ぶ）。発動でゲージは全消費扱い */
 function activateBoost(bs){
@@ -3488,7 +3563,7 @@ const CPU_BOOST_AI = {
 };
 function tryCpuBoost(f, o, bs, dt, profKey){
   if (!bs.canUse || phase !== 'fight' || !f.launched || !o.launched) return;
-  const prof = CPU_BOOST_AI[profKey || (demoMode ? 'normal' : difficulty)];
+  const prof = CPU_BOOST_AI[profKey || (demoMode ? 'normal' : cpuDiffKey)];
   const dx = o.x - f.x, dz = o.z - f.z;
   const dist = Math.hypot(dx, dz);
   const closing = (dx * (o.vx - f.vx) + dz * (o.vz - f.vz)) < 0;   // 相手に近づいているか
@@ -3683,6 +3758,8 @@ launchBtn.addEventListener('contextmenu', e => e.preventDefault());
    通常モードと完全に同じコードを通し、入力（発射とジャスト）だけを差し替える */
 function startDemo(){
   demoMode = true;
+  modeActive = false;   // v61：デモはモードのランとは無関係
+  cpuBonusSt = null; cpuBoostBase = -1;   // ステージ補正が漏れないように
   clearTimeout(demoTimer);
   nameP.textContent = 'CPU1';   // 茶色側（player枠）
   nameC.textContent = 'CPU2';   // 緑側（cpu枠）
@@ -3744,6 +3821,8 @@ function leaveBattle(dest){
   if (demoMode){ stopDemo(dest); return; }
   finishSeq = null;
   clearMovie();
+  modeActive = false;   // v61：連戦／サドンデスのランはここで終了
+  suddenTrans = null;
   showScreen(dest);
 }
 document.getElementById('menu-btn').addEventListener('click', () => setMenu(true));
@@ -3824,9 +3903,11 @@ async function runSim(){
   runBtn.textContent = '中断';
   backBtn.disabled = true;
   // 条件を固定し、終わったら元に戻す
-  const saved = { mult: BOOST_MULT, demo: demoMode, justP: demoJustP, justC: demoJustC, diffP: demoDiffP, diffC: demoDiffC };
+  const saved = { mult: BOOST_MULT, demo: demoMode, justP: demoJustP, justC: demoJustC, diffP: demoDiffP, diffC: demoDiffC,
+    cpuBonus: cpuBonusSt, cpuBase: cpuBoostBase, cpuDiff: cpuDiffKey, tap: CPU_TAP_RATE };
   if (audioCtx) audioCtx.suspend();
   simMode = true; demoMode = true;
+  cpuBonusSt = null; cpuBoostBase = -1;   // v61：ステージ補正はシミュレーションに持ち込まない
   BOOST_MULT = 2;
   demoDiffP = demoDiffC = 'hard';
   demoJustP = demoJustC = DIFFICULTY_RATES.hard;
@@ -3852,6 +3933,8 @@ async function runSim(){
   BOOST_MULT = saved.mult; demoMode = saved.demo;
   demoJustP = saved.justP; demoJustC = saved.justC;
   demoDiffP = saved.diffP; demoDiffC = saved.diffC;
+  cpuBonusSt = saved.cpuBonus; cpuBoostBase = saved.cpuBase;
+  cpuDiffKey = saved.cpuDiff; CPU_TAP_RATE = saved.tap;
   simMode = false; simRunning = false;
   if (audioCtx) audioCtx.resume();
   runBtn.textContent = '実行';
@@ -3870,18 +3953,296 @@ function renderSimResults(rows){
     ).join('') + '</table>';
 }
 
+/* ================= v61：ゲームモード（対戦／連戦／サドンデス） =================
+   組み立て画面でチップ選択し、開始ボタンでそのモードのランを始める。
+   レベル選択（イージー／ノーマル／ハード）は対戦モード専用で、連戦・サドンデスでは
+   ステージ表（stageSpec）がCPUの難易度・組み立て・補正を決める */
+const MODES = {
+  versus:  { name:'対戦',       desc:'1試合だけの通常バトル。レベルでCPUの強さが変わります。' },
+  gauntlet:{ name:'連戦',       desc:'勝つと体力全開で次の試合へ。相手はだんだん強くなります。何連勝できるか挑戦！' },
+  sudden:  { name:'サドンデス', desc:'決着後もその場で次の敵が登場。体力は少しだけ回復します。撃破数を競います。' },
+};
+let gameMode = 'versus';   // 選択中のモード（セッション中保持）
+function buildModeChips(){
+  const wrap = document.getElementById('chips-mode');
+  for (const [value, def] of Object.entries(MODES)){
+    const btn = document.createElement('button');
+    btn.className = 'chip' + (gameMode === value ? ' sel' : '');
+    btn.textContent = def.name;
+    btn.addEventListener('click', () => {
+      gameMode = value;
+      for (const c of wrap.children) c.classList.remove('sel');
+      btn.classList.add('sel');
+      updateModeDesc();
+    });
+    wrap.appendChild(btn);
+  }
+}
+function updateModeDesc(){
+  document.getElementById('mode-desc').textContent = MODES[gameMode].desc;
+}
+buildModeChips();
+updateModeDesc();
+
+/* --- 記録（localStorage）：連戦ベスト連勝数／サドンデスベスト撃破数 --- */
+const RECORD_KEYS = { gauntlet:'donguriKoma.gauntletBest', sudden:'donguriKoma.suddenBest' };
+function loadBest(key){
+  try {
+    const v = parseInt(localStorage.getItem(key), 10);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  } catch { return 0; }   // 保存できない環境では記録なしで続行する
+}
+function saveBest(key, v){ try { localStorage.setItem(key, String(v)); } catch { /* 同上 */ } }
+let bestGauntlet = loadBest(RECORD_KEYS.gauntlet);
+let bestSudden = loadBest(RECORD_KEYS.sudden);
+const recordModal = document.getElementById('record-modal');
+document.getElementById('record-btn').addEventListener('click', () => {
+  document.getElementById('record-gauntlet').textContent = bestGauntlet;
+  document.getElementById('record-sudden').textContent = bestSudden;
+  recordModal.classList.add('open');
+});
+document.getElementById('record-close').addEventListener('click', () => recordModal.classList.remove('open'));
+
+/* --- ランの状態 --- */
+let modeActive = false;   // 連戦／サドンデスのラン進行中か
+let modeStage = 1;        // 現在の相手のステージ番号（出現順）
+let modeWins = 0;         // 連戦＝連勝数／サドンデス＝撃破数（このラン）
+let modeRunBest0 = 0;     // ラン開始時点のベスト（結果カードの「ベスト更新！」判定用）
+let lastResultWin = false;
+const modeBadge = document.getElementById('mode-badge');
+function updateModeHud(){
+  if (demoMode || !modeActive){ modeBadge.style.display = 'none'; return; }
+  modeBadge.style.display = '';
+  modeBadge.textContent = gameMode === 'gauntlet'
+    ? `${modeStage}戦目・${modeWins}連勝中`
+    : `${modeStage}体目・撃破${modeWins}`;
+}
+
+/* --- CPUの段階付け（ステージ表） ---
+   ステージ＝相手の出現順。レベルはCPUジャスト率とブーストAIの頻度に読み替える。
+   パーツ強弱グループは全144ビルドをシミュレーション勝率で3等分したもの（BUILD_GROUP_STR）。
+   11以降はハード＋強いグループのまま、ステータス加点（合計 n-10 点を5ステータスへ
+   ランダム配分）とCPUブースト倍率の加算（(n-10)×0.5）が増えていく（上限・圧縮なし） */
+const STAGE_TABLE = [
+  null,
+  { diff:'easy',   group:0 },   // 1：イージー・弱い
+  { diff:'easy',   group:2 },   // 2：イージー・強い
+  { diff:'normal', group:0 },   // 3：ノーマル・弱い
+  { diff:'normal', group:1 },   // 4：ノーマル・普通
+  { diff:'normal', group:1 },   // 5：ノーマル・普通
+  { diff:'normal', group:2 },   // 6：ノーマル・強い
+  { diff:'hard',   group:0 },   // 7：ハード・弱い
+  { diff:'hard',   group:1 },   // 8：ハード・普通
+  { diff:'hard',   group:1 },   // 9：ハード・普通
+  { diff:'hard',   group:2 },   // 10：ハード・強い
+];
+function stageSpec(n){
+  if (n < 1) n = 1;
+  if (n <= 10){
+    const s = STAGE_TABLE[n];
+    return { diff: s.diff, group: s.group, bonusPts: 0, boostAdd: 0 };
+  }
+  return { diff:'hard', group:2, bonusPts: n - 10, boostAdd: (n - 10) * 0.5 };
+}
+
+/* ビルドの強弱グループ表。並びは allBuilds() と同じ順（ヘッド→ボディ→シャフト→
+   オプションの全144通り）で、各文字がそのビルドのグループ（0=弱い／1=普通／2=強い）。
+   計測条件：各ビルドがランダムな相手と40試合（ハード対ハード／ブースト倍率×2／
+   シード固定）戦った勝率で3等分 */
+const BUILD_GROUP_STR = '100122020100110112011101000022010100101212211011121222020202010222020111220221222100221202121001110022021000020211020221110122211202110221120001';
+const _groupPools = [[], [], []];
+{
+  const builds = allBuilds();
+  for (let i = 0; i < builds.length; i++)
+    _groupPools[BUILD_GROUP_STR.charCodeAt(i) - 48].push(builds[i]);
+}
+function buildGroupOf(sel){
+  const builds = allBuilds();
+  const idx = builds.findIndex(b =>
+    b.pants === sel.pants && b.body === sel.body && b.axis === sel.axis && b.option === sel.option);
+  return BUILD_GROUP_STR.charCodeAt(idx) - 48;
+}
+function randomBuildFromGroup(group){
+  const pool = _groupPools[group];
+  return { ...pool[(Math.random() * pool.length) | 0] };
+}
+/* ステージ11以降のステータス加点：合計 pts 点を5ステータスへ1点ずつランダムに配る */
+function randomStatBonus(pts){
+  const bonus = { pow:0, stam:0, spd:0, bst:0, wgt:0 };
+  const keys = ['pow', 'stam', 'spd', 'bst', 'wgt'];
+  for (let i = 0; i < pts; i++) bonus[keys[(Math.random() * keys.length) | 0]]++;
+  return bonus;
+}
+/* ステージ番号からCPUの組み立て・難易度・補正を一式セットする。
+   ブースト倍率の基準は「その時点の BOOST_MULT（通常は初期値2）」に boostAdd を足したもの */
+function setupStageCpu(stage){
+  const spec = stageSpec(stage);
+  cpuBuild = randomBuildFromGroup(spec.group);
+  cpuDiffKey = spec.diff;
+  CPU_TAP_RATE = DIFFICULTY_RATES[spec.diff];
+  cpuBonusSt = spec.bonusPts > 0 ? randomStatBonus(spec.bonusPts) : null;
+  cpuBoostBase = spec.boostAdd > 0 ? BOOST_MULT + spec.boostAdd : -1;
+}
+
+/* --- ランの開始と進行 --- */
+function startModeRun(){
+  modeActive = true;
+  modeWins = 0;
+  modeStage = 1;
+  modeRunBest0 = gameMode === 'gauntlet' ? bestGauntlet : bestSudden;
+  setupStageCpu(1);
+  startBattle();
+  showScreen('battle');
+  updateModeHud();
+}
+function startGauntletMatch(stage){
+  modeStage = stage;
+  modeWins = stage - 1;   // ここまでの連勝数
+  setupStageCpu(stage);
+  startBattle();   // 体力は makeFighter で最大値から始まる＝勝利時の全開回復を兼ねる
+  updateModeHud();
+}
+
+/* 結果カードのサブ表示とボタンをモードに合わせて差し替える（endBattle から呼ばれる） */
+const rematchBtn = document.getElementById('rematch-btn');
+const rebuildBtn = document.getElementById('rebuild-btn');
+const resultSub = document.getElementById('result-sub');
+function updateResultCard(win){
+  resultSub.textContent = '';
+  rematchBtn.textContent = '再戦';
+  rebuildBtn.textContent = '組み立てへ';
+  if (demoMode || !modeActive) return;
+  if (gameMode === 'gauntlet'){
+    if (win){
+      resultSub.textContent = `${modeWins}連勝中！` + (modeWins > modeRunBest0 ? '（ベスト更新！）' : '');
+      rematchBtn.textContent = '次の試合へ';
+      rebuildBtn.textContent = '終わる';
+    } else {
+      const streak = modeStage - 1;
+      resultSub.textContent = streak > 0
+        ? `${streak}連勝で終了` + (streak > modeRunBest0 ? '（ベスト更新！）' : '')
+        : '初戦敗退…';
+      rematchBtn.textContent = 'もう一度';
+    }
+  } else if (gameMode === 'sudden'){
+    // サドンデスで結果カードが出るのは敗北時のみ
+    resultSub.textContent = `${modeWins}体撃破` + (modeWins > modeRunBest0 ? '（ベスト更新！）' : '');
+    rematchBtn.textContent = 'もう一度';
+  }
+}
+
+/* ================= v61：サドンデスの決着後つなぎ =================
+   決着しても対戦画面から離れない：敗れた敵がフェードで消える（約0.7秒）→
+   プレイヤーが最大HPの30%回復（リング＋火花で見せる）→少し置いて次の敵が
+   開始時と同じダッシュで入ってきて、そのまま対戦が再開する。
+   プレイヤーのHP・ブーストゲージ・バトル内時計は持ち越す（リセットしない） */
+let suddenTrans = null;   // { t, mats, healed }
+const SUDDEN_HEAL_RATE = 0.3;   // 回復量（最大HPに対する割合。当面の値で、後で調整する）
+
+function beginSuddenTransition(){
+  const L = finishSeq.loser;
+  modeWins++;
+  if (modeWins > bestSudden){ bestSudden = modeWins; saveBest(RECORD_KEYS.sudden, bestSudden); }
+  // 敗れた敵のマテリアルを集めてフェードできるようにする（組み立てごとに作られるので触ってよい）
+  const mats = [];
+  L.mesh.traverse(o => {
+    if (!o.isMesh) return;
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of ms){ m.transparent = true; mats.push(m); }
+  });
+  suddenTrans = { t: 0, mats, healed: false };
+  phase = 'intermission';
+  battleMsg.textContent = `${modeWins}体撃破！`;
+  updateModeHud();
+}
+
+/* つなぎ中のプレイヤーの単独物理（相手との相互作用なし。スピンは0で止め、
+   瀕死にはしない——回復が来る） */
+function stepPlayerSolo(f, dt){
+  if (!f.launched) return;
+  const maxSpd = Math.hypot(f.vx, f.vz);
+  const contactDist = f.stats.radius * 2;
+  const nSub = Math.min(480, Math.max(1, Math.ceil(maxSpd * dt / (contactDist * 0.5))));
+  const sdt = dt / nSub;
+  for (let i = 0; i < nSub; i++) stepFighterSolo(f, sdt, 1);
+  if (f.spin < 0) f.spin = 0;
+}
+
+function updateSuddenTransition(dt){
+  const tr = suddenTrans;
+  if (!tr) return;
+  tr.t += dt;
+  const P = fighters.player;
+  stepPlayerSolo(P, dt);   // プレイヤーはそのまま周回を続ける
+  if (tr.t < 0.7){
+    // 敗れた敵のフェードアウト
+    const op = Math.max(0, 1 - tr.t / 0.7);
+    for (const m of tr.mats) m.opacity = op;
+  } else if (!tr.healed){
+    tr.healed = true;
+    const L = finishSeq.loser;
+    battleScene.remove(L.mesh);
+    disposeTop(L.mesh);
+    // 回復演出：最大HPの30%回復。瀕死のまま勝った場合はここで瀕死も解ける
+    P.spin = Math.min(P.stats.maxSpin, P.spin + P.stats.maxSpin * SUDDEN_HEAL_RATE);
+    if (P.spin > 0) P.dying = false;
+    spawnRing(P.x, P.z, 0.9, true, 0x7ac74f);
+    spawnSparks(P.x, bowlHeightAt(P.x, P.z) + 1.0, P.z, 26, 2.2, true);
+  }
+  if (tr.healed && tr.t >= 1.5){
+    suddenTrans = null;
+    spawnSuddenNext();
+  }
+}
+
+/* 次の敵を登場させる。ステージ表に従って組み立て・難易度・補正を引き直し、
+   開始時と同じ位置からダッシュで入ってくる。試合ごとの状態（テンション・
+   相殺エスカレーション・初接触フラグ等）はリセットするが、プレイヤー側の
+   HP・ブースト・バトル内時計はそのまま持ち越す */
+function spawnSuddenNext(){
+  modeStage = modeWins + 1;
+  setupStageCpu(modeStage);
+  fighters.cpu = makeFighter(cpuBuild, 'cpu', cpuBonusSt);
+  boostC = makeBoostState(fighters.cpu.stats.boostDur);
+  tension = 0; drawCount = 0; paceMult = 1;
+  firstClash = false; pendingClash = null; tapTimes = []; fightTime = 0;
+  dyingCounter = 0;
+  finishSeq = null;
+  battleMsg.textContent = '';
+  launchFighter(fighters.cpu, CPU_START_HOUR, CPU_TARGET_HOUR, 45 + Math.random() * 50);
+  phase = 'fight';
+  updateModeHud();
+}
+
 /* --- バトルまわりのボタン --- */
 document.getElementById('battle-btn').addEventListener('click', () => {
   ensureAudio();
-  cpuBuild = randomBuild();
-  startBattle();
-  showScreen('battle');
+  if (gameMode === 'versus'){
+    // 対戦：レベル選択がそのままCPUの難易度になる。ステージ補正は持ち込まない
+    modeActive = false;
+    cpuDiffKey = difficulty;
+    CPU_TAP_RATE = DIFFICULTY_RATES[difficulty];
+    cpuBonusSt = null; cpuBoostBase = -1;
+    cpuBuild = randomBuild();
+    startBattle();
+    showScreen('battle');
+  } else {
+    // 連戦／サドンデス：ステージ1からランを開始する
+    startModeRun();
+  }
+  updateModeHud();
 });
 document.getElementById('rematch-btn').addEventListener('click', () => {
   document.getElementById('screen-result').classList.remove('active');
+  // v61：連戦で勝った場合は次のステージへ。それ以外のモード再開はステージ1から
+  if (modeActive && gameMode === 'gauntlet' && lastResultWin){ startGauntletMatch(modeStage + 1); return; }
+  if (modeActive && gameMode !== 'versus'){ startModeRun(); return; }
   startBattle();
 });
 document.getElementById('rebuild-btn').addEventListener('click', () => {
+  // v61：連戦の「終わる」もここ（ランを終了して組み立てへ）
+  modeActive = false;
+  suddenTrans = null;
   showScreen('build');
 });
 
@@ -3958,6 +4319,8 @@ function animate(){
       if (finishSeq && finishSeq.movie) updateMovie(dt);
       else { stepWinnerDuringFinish(dt); updateFinish(dt); }
     }
+    // v61：サドンデスの決着後つなぎ（敵のフェード→回復→次の敵の登場）
+    if (phase === 'intermission') updateSuddenTransition(bdt);
     // 結果表示中も、盤面側決着では勝者が土俵を周回し続ける（v32）。
     // ムービー決着の結果表示はムービー画面の保持（updateMovieHold）側が持つので対象外
     if (phase === 'done' && finishSeq && !finishSeq.movie) stepWinnerDuringFinish(dt);
