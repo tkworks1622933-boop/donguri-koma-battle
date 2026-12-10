@@ -1379,7 +1379,8 @@ sparkPoints.frustumCulled = false;
 battleScene.add(sparkPoints);
 let sparkCursor = 0;
 
-function spawnSparks(x, y, z, count, speed, just){
+function spawnSparks(x, y, z, count, speed, just, tint){
+  // v77：火花の色は結果で変える（tint=[r,g,b]）。未指定は従来の橙／金
   for (let n = 0; n < count; n++){
     const i = sparkCursor; sparkCursor = (sparkCursor + 1) % SPARK_MAX;
     const th = Math.random() * Math.PI * 2;
@@ -1389,8 +1390,15 @@ function spawnSparks(x, y, z, count, speed, just){
     sparkVel[i * 3 + 1] = (0.25 + Math.random() * 0.9) * sp;   // 上向き成分を持たせる
     sparkVel[i * 3 + 2] = Math.sin(th) * sp;
     sparkMaxLife[i] = sparkLife[i] = 0.3 + Math.random() * 0.35;
-    // ジャスト時は明るい金色、通常は橙色の火花
-    const r = 1.0, g = just ? 0.88 : 0.62, b = just ? 0.45 : 0.18;
+    // ジャスト時は明るい金色、通常は橙色の火花。tint指定時はその色を白へ
+    // ランダムに寄せて、粒ごとに明暗のある火花らしくする
+    let r = 1.0, g = just ? 0.88 : 0.62, b = just ? 0.45 : 0.18;
+    if (tint){
+      const wht = Math.random() * 0.55;
+      r = tint[0] + (1 - tint[0]) * wht;
+      g = tint[1] + (1 - tint[1]) * wht;
+      b = tint[2] + (1 - tint[2]) * wht;
+    }
     sparkBase[i * 3] = r; sparkBase[i * 3 + 1] = g; sparkBase[i * 3 + 2] = b;
     sparkCol[i * 3] = r;  sparkCol[i * 3 + 1] = g;  sparkCol[i * 3 + 2] = b;
   }
@@ -1844,12 +1852,12 @@ function contactPoint(){
   return { x, z, y: bowlY(Math.min(d, ARENA_R)) + 1.05 };
 }
 
-function triggerClashFX(x, z, strength, just, y = null){
+function triggerClashFX(x, z, strength, just, y = null, tint = null, ringHex = null){
   const d = Math.hypot(x, z);
   spawnSparks(x, y ?? (bowlY(Math.min(d, ARENA_R)) + 0.7), z,
     Math.round((10 + strength * 26) * (just ? 1.7 : 1)),
-    2.2 + strength * 3.8, just);
-  spawnRing(x, z, strength, just);
+    2.2 + strength * 3.8, just, tint);
+  spawnRing(x, z, strength, just, ringHex ?? undefined);
   addShake(0.03 + strength * 0.15 + (just ? 0.09 : 0), 0.15 + strength * 0.09);
   playHit(strength, just);
 }
@@ -3272,7 +3280,7 @@ function resolvePendingClash(){
       P.vx *= kick; P.vz *= kick;
       C.vx *= kick; C.vz *= kick;
     }
-    triggerClashFX(cp.x, cp.z, 0.55, true, cp.y);
+    triggerClashFX(cp.x, cp.z, 0.55, true, cp.y, [1.0, 0.82, 0.3], 0xffd34d);
     // 相殺のバーストは黄色で派手さ控えめ（小さめ・薄め・短め）
     spawnBurst(cp.x, cp.z, 0xffd34d,
       { from: 0.8, to: 1.6, dur: 0.22, opacity: 0.55, y: cp.y });
@@ -3285,7 +3293,7 @@ function resolvePendingClash(){
     P.spin -= dd.toP;
     C.spin -= dd.toC;
     pushLoser(C, P);
-    triggerClashFX(cp.x, cp.z, 0.85, true, cp.y);
+    triggerClashFX(cp.x, cp.z, 0.85, true, cp.y, [0.4, 0.72, 1.0], 0x6db8ff);
     spawnJustBurst(cp.x, cp.z, pBoost, cp.y);   // プレイヤーのジャスト成功＝青
     addHitstop(0.08);
     showClash('good', 'ジャスト！');
@@ -3296,7 +3304,7 @@ function resolvePendingClash(){
     P.spin -= dd.toP;
     C.spin -= dd.toC;
     pushLoser(P, C);
-    triggerClashFX(cp.x, cp.z, 0.85, true, cp.y);
+    triggerClashFX(cp.x, cp.z, 0.85, true, cp.y, [1.0, 0.34, 0.28], 0xff6a5e);
     spawnCpuJustBurst(cp.x, cp.z, cBoost, cp.y);   // CPUのジャスト成功（プレイヤー失敗）＝赤。CPUのブースト中は特大
     addHitstop(0.08);
     showClash('bad', '失敗…');
