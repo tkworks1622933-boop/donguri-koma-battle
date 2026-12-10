@@ -56,7 +56,10 @@
     transform-origin:bottom center;
     box-shadow:0 -14px 22px rgba(30,16,4,.5); }
   #screen-title > *{ position:relative; z-index:1; }
-  #title-hero img{ width:84%; max-width:520px; display:block; }
+  #title-hero img{ width:84%; max-width:520px; display:block;
+    /* v74：イラスト自体の茶色い矩形背景の縁を壁へ溶かす */
+    -webkit-mask-image:radial-gradient(ellipse 76% 74% at 50% 46%, #000 64%, transparent 98%);
+            mask-image:radial-gradient(ellipse 76% 74% at 50% 46%, #000 64%, transparent 98%); }
   #title-hero .title-logo{ width:96%; max-width:560px; height:auto; display:block;
     margin-top:-17%; position:relative; }
   /* v70：ロゴとモードUIの間の帯。3Dどんぐりがランダムなパーツ・間隔で左右から走る
@@ -4144,8 +4147,9 @@ const titleRunway = (() => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   wrap.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 2.6, 0.1, 50);
-  camera.position.set(0, 1.7, 7.6);
+  // v74：画角を狭く・カメラを遠くして、画面端での横伸び（広角の歪み）を抑える
+  const camera = new THREE.PerspectiveCamera(20, 2.6, 0.1, 60);
+  camera.position.set(0, 2.6, 12.2);
   camera.lookAt(0, 0.1, 0);
   scene.add(new THREE.HemisphereLight(0xfff2dd, 0x5a3a1a, 1.05));
   const sun = new THREE.DirectionalLight(0xffe8c0, 1.7);
