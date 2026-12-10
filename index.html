@@ -36,9 +36,12 @@
     background:radial-gradient(ellipse at center, rgba(255,246,225,0) 40%, rgba(20,10,2,.45) 100%), #3f220f;
     padding:calc(8px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom)); }
   #title-hero{ width:100%; display:flex; flex-direction:column; align-items:center; }
-  #title-hero img{ width:90%; max-width:520px; display:block; }
-  #title-hero .title-logo{ width:98%; max-width:560px; height:auto; display:block;
+  #title-hero img{ width:84%; max-width:520px; display:block; }
+  #title-hero .title-logo{ width:96%; max-width:560px; height:auto; display:block;
     margin-top:-17%; position:relative; }
+  /* v70：ロゴとモードUIの間の帯。3Dどんぐりがランダムなパーツ・間隔で左右から走る */
+  #title-runway{ width:100%; height:132px; margin-top:2px; pointer-events:none; }
+  #title-runway canvas{ display:block; width:100%; height:100%; }
   #screen-title .group-label{ color:#d8b988; }
   /* ボタン（v31）: コルク／木目テーマに合わせ、地はベージュで縁取る。
      メイン操作（.btn）は朱の太枠＋朱系の濃い文字で目立たせ、
@@ -303,6 +306,7 @@
 </g>
 </svg>
   </div>
+  <div id="title-runway"></div>
   <div id="title-mode">
     <div class="group-label">ゲームモード</div>
     <div class="chips" id="chips-mode"></div>
@@ -4081,6 +4085,87 @@ function updateModeDesc(){
 }
 buildModeChips();
 updateModeDesc();
+
+/* --- v70：タイトル帯を走る3Dどんぐり ---
+   ロゴとモードUIの間の帯（#title-runway）に専用レンダラーを置き、ランダムな
+   パーツ構成のどんぐりがランダムな間隔・方向・速度で左右から走り抜ける。
+   タイトル画面表示中のみ描画する */
+const titleRunway = (() => {
+  const wrap = document.getElementById('title-runway');
+  const renderer = new THREE.WebGLRenderer({ alpha:true, antialias:true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  wrap.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 2.6, 0.1, 50);
+  camera.position.set(0, 1.7, 7.6);
+  camera.lookAt(0, 0.1, 0);
+  scene.add(new THREE.HemisphereLight(0xfff2dd, 0x5a3a1a, 1.05));
+  const sun = new THREE.DirectionalLight(0xffe8c0, 1.7);
+  sun.position.set(3, 6, 5);
+  scene.add(sun);
+  const shadowGeo = new THREE.CircleGeometry(0.95, 24);
+  const shadowMat = new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.3, depthWrite:false });
+
+  let halfW = 6;   // 画面端のワールド座標（リサイズで更新）
+  function resize(){
+    const w = wrap.clientWidth || 1, h = wrap.clientHeight || 1;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    halfW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z * camera.aspect;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const runners = [];
+  let nextSpawn = 0.4;   // 最初の1体はすぐ出す
+  function spawn(){
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const top = buildTopMesh(randomBuildFromGroup(-1), dir > 0 ? 'player' : 'cpu');
+    const scale = 1.15 + Math.random() * 0.25;
+    top.scale.setScalar(scale);
+    const z = (Math.random() - 0.5) * 1.1;
+    top.position.set(-dir * (halfW + 1.6), -1.05, z);
+    top.rotation.z = -dir * 0.16;   // 進行方向へ少し傾ける
+    scene.add(top);
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.scale.set(scale, scale * 0.34, 1);
+    shadow.position.set(top.position.x, -1.32, z);
+    scene.add(shadow);
+    runners.push({ top, shadow, dir, speed: 5.2 + Math.random() * 2.6,
+                   spin: 22 + Math.random() * 10, phase: Math.random() * Math.PI * 2 });
+  }
+
+  let last = performance.now();
+  function tick(now){
+    requestAnimationFrame(tick);
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if (screen !== 'title') return;
+    nextSpawn -= dt;
+    if (nextSpawn <= 0 && runners.length < 3){
+      spawn();
+      nextSpawn = 1.4 + Math.random() * 2.0;   // 出現間隔もランダム
+    }
+    for (let i = runners.length - 1; i >= 0; i--){
+      const r = runners[i];
+      r.top.position.x += r.dir * r.speed * dt;
+      r.top.position.y = -1.05 + Math.abs(Math.sin(now / 130 + r.phase)) * 0.07;
+      r.top.children[0].rotation.y += r.spin * dt;   // spinGを回す
+      r.shadow.position.x = r.top.position.x;
+      if (Math.abs(r.top.position.x) > halfW + 2){
+        scene.remove(r.top);
+        disposeTop(r.top);
+        scene.remove(r.shadow);
+        runners.splice(i, 1);
+      }
+    }
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(tick);
+  return {};
+})();
 
 /* --- 記録（localStorage）：連戦ベスト連勝数／サドンデスベスト撃破数 --- */
 const RECORD_KEYS = { gauntlet:'donguriKoma.gauntletBest', sudden:'donguriKoma.suddenBest' };
