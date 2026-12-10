@@ -56,10 +56,8 @@
     transform-origin:bottom center;
     box-shadow:0 -14px 22px rgba(30,16,4,.5); }
   #screen-title > *{ position:relative; z-index:1; }
-  #title-hero img{ width:84%; max-width:520px; display:block;
-    /* v74：イラスト自体の茶色い矩形背景の縁を壁へ溶かす */
-    -webkit-mask-image:radial-gradient(ellipse 76% 74% at 50% 46%, #000 64%, transparent 98%);
-            mask-image:radial-gradient(ellipse 76% 74% at 50% 46%, #000 64%, transparent 98%); }
+  /* v75：テーマ画は背景透過PNG（title-theme.png）に差し替え、フェードは不要に */
+  #title-hero img{ width:84%; max-width:520px; display:block; }
   #title-hero .title-logo{ width:96%; max-width:560px; height:auto; display:block;
     margin-top:-17%; position:relative; }
   /* v70：ロゴとモードUIの間の帯。3Dどんぐりがランダムなパーツ・間隔で左右から走る
@@ -340,7 +338,7 @@
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
   <div id="title-hero">
-    <img src="title-theme.jpg" alt="">
+    <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
 <defs>
   <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B85C00"/><stop offset="0.22" stop-color="#FFC93C"/><stop offset="0.45" stop-color="#F59E00"/><stop offset="0.62" stop-color="#FFD23C"/><stop offset="1" stop-color="#FFF6C4"/></linearGradient>
