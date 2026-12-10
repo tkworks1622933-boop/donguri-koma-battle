@@ -39,9 +39,36 @@
   #title-hero img{ width:84%; max-width:520px; display:block; }
   #title-hero .title-logo{ width:96%; max-width:560px; height:auto; display:block;
     margin-top:-17%; position:relative; }
-  /* v70：ロゴとモードUIの間の帯。3Dどんぐりがランダムなパーツ・間隔で左右から走る */
-  #title-runway{ width:100%; height:132px; margin-top:2px; pointer-events:none; }
-  #title-runway canvas{ display:block; width:100%; height:100%; }
+  /* v70：ロゴとモードUIの間の帯。3Dどんぐりがランダムなパーツ・間隔で左右から走る
+     v71：帯の背景をオーク調の通路に（奥壁＝横板、床＝パースの付いた縦板、
+     上下の梁影と左右の暗がりで「通路が空いている」見え方にする） */
+  #title-runway{ width:100%; height:132px; margin-top:2px; pointer-events:none;
+    position:relative; overflow:hidden;
+    background:
+      /* 奥壁の木目（細い縦の色ムラ） */
+      repeating-linear-gradient(90deg, rgba(120,80,35,.10) 0 2px, rgba(255,235,200,.05) 2px 5px, rgba(0,0,0,0) 5px 26px),
+      /* 奥壁の横板（板の継ぎ目＋板ごとの明暗） */
+      repeating-linear-gradient(0deg,
+        #8a6530 0 2px, #b98d4f 2px 4px, #c8a165 4px 20px, #bd9557 20px 34px, #a67c3f 34px 36px),
+      linear-gradient(#c8a165, #a67c3f);
+    box-shadow:inset 0 14px 18px rgba(30,16,4,.55), inset 0 -6px 10px rgba(30,16,4,.35); }
+  /* 床：手前に広がるパースで縦板を描く */
+  #title-runway::before{ content:''; position:absolute; left:-12%; right:-12%; bottom:-4%;
+    height:52%; z-index:0;
+    background:
+      repeating-linear-gradient(90deg, rgba(90,58,20,.55) 0 2px, rgba(255,240,210,.14) 2px 4px, rgba(0,0,0,0) 4px 54px),
+      repeating-linear-gradient(0deg, rgba(120,80,35,.18) 0 1px, rgba(0,0,0,0) 1px 9px),
+      linear-gradient(#d9b57c, #c19a5b);
+    transform:perspective(240px) rotateX(58deg);
+    transform-origin:bottom center;
+    box-shadow:0 -10px 16px rgba(30,16,4,.45); }
+  /* 左右の暗がり＋上下の梁影（どんぐりが暗がりから出入りする） */
+  #title-runway::after{ content:''; position:absolute; inset:0; z-index:3;
+    background:
+      linear-gradient(90deg, rgba(24,12,2,.72), rgba(24,12,2,0) 16%, rgba(24,12,2,0) 84%, rgba(24,12,2,.72)),
+      linear-gradient(0deg, rgba(24,12,2,.5), rgba(24,12,2,0) 22%, rgba(24,12,2,0) 78%, rgba(24,12,2,.62)); }
+  #title-runway canvas{ display:block; width:100%; height:100%;
+    position:relative; z-index:2; }
   #screen-title .group-label{ color:#d8b988; }
   /* ボタン（v31）: コルク／木目テーマに合わせ、地はベージュで縁取る。
      メイン操作（.btn）は朱の太枠＋朱系の濃い文字で目立たせ、
