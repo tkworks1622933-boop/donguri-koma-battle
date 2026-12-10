@@ -297,7 +297,11 @@
 
   /* ---------- タイミング円 ---------- */
   #timing-wrap{ display:flex; flex-direction:column; align-items:center; gap:4px;
-    height:126px; justify-content:flex-end; }
+    height:126px; justify-content:flex-end; position:relative; }
+  /* v78：発射タイミング用の縮小円。目標円（タイミング円）に重なる瞬間にタップ */
+  #launch-ring{ position:absolute; left:calc(50% - 59px); bottom:0; width:118px; height:118px;
+    border-radius:50%; border:4px solid #2e4a7a; pointer-events:none; opacity:0; z-index:2;
+    box-shadow:0 0 0 2px rgba(255,250,238,.65), inset 0 0 0 2px rgba(255,250,238,.65); }
   #timing-ring{ width:118px; height:118px; border-radius:50%; flex:none; position:relative;
     border:4px solid var(--accent);
     background:radial-gradient(circle, rgba(207,111,42,.20), rgba(207,111,42,.04) 70%);
@@ -426,10 +430,10 @@
     </div>
   </div>
   <div id="power-wrap">
-    <div id="timing-wrap"><div id="timing-ring"></div></div>
+    <div id="timing-wrap"><div id="timing-ring"></div><div id="launch-ring"></div></div>
     <div id="battle-msg"></div>
-    <div id="power-bar-wrap"><div id="power-fill"></div></div>
-    <button id="launch-btn" class="btn">長押しでパワー</button>
+    <div id="power-bar-wrap" style="display:none"><div id="power-fill"></div></div>
+    <button id="launch-btn" class="btn">スタート</button>
     <button id="demo-exit-btn" class="btn sub" style="display:none">タイトルへ</button>
   </div>
   <button id="menu-btn" aria-label="メニュー">≡</button>
@@ -2001,6 +2005,10 @@ let cpuBoostBase = -1;     // v61：CPU側ブースト倍率の基準値の上�
 let cpuDiffKey = 'normal'; // CPUの実効難易度キー（対戦＝レベル選択／連戦・サドンデス＝ステージ表で差し替え）
 let phase = 'ready';      // ready | fight | finish | done
 let charging = false, power = 0;
+/* v78：発射はタイミング方式。idle（スタート待ち）→ timing（縮小円が目標円へ）
+   → done（発射済み）。誤差でパワーとバフが決まる */
+let launchStep = 'idle', launchRingScale = 0;
+const launchRing = document.getElementById('launch-ring');
 let fightTime = 0, cpuTimer = -1;
 let tension = 0;            // 相殺で貯まるテンション（引き寄せの強さ）
 let drawCount = 0;          // 相殺回数（試合中永続。エスカレーションのカウンタ）
@@ -2074,12 +2082,16 @@ function startBattle(pBuild = selection){
   boostRowC.style.display = 'block';
   dyingCounter = 0;
   timingRing.classList.remove('good', 'draw', 'bad');
-  timingRing.style.opacity = '0';
+  launchStep = 'idle';
+  launchRing.style.opacity = '0';
+  // 目標円としてタイミング円を表示（発射後はそのまま衝突距離の円になる）
+  timingRing.style.opacity = demoMode ? '0' : '1';
+  timingRing.style.transform = 'scale(1)';
   powerFill.style.width = '0%';
   spinBarP.style.width = '100%'; spinBarC.style.width = '100%';
   battleMsg.textContent = '';
   launchBtn.disabled = false;
-  launchBtn.textContent = '長押しでパワー';
+  launchBtn.textContent = 'スタート';
   launchBtn.classList.remove('boosting', 'boost-keep');
   launchBtn.style.background = '';
   launchBtn.style.boxShadow = '';
@@ -3609,13 +3621,45 @@ function syncFighters(dt, t){
   panelC.style.boxShadow = fighters.cpu.dying ? `0 0 0 3px ${blinkOn ? '#e0331e' : '#8e2412'}, 0 3px 10px rgba(110,69,32,.18)` : '';
 }
 
-/* --- 発射操作（長押し） --- */
+/* --- 発射操作（v78：タイミング方式） ---
+   スタートボタン → 画面外から縮んでくる円が目標円に重なった瞬間にタップ →
+   誤差で発射パワー（55〜100）とバフが決まる。ジャスト（誤差0.12以内）は
+   パワー100＋最大HP+15%。縮み切るまでタップしなければ最低パワーで自動発射 */
+function startLaunchTiming(){
+  launchStep = 'timing';
+  launchRingScale = 3.4;
+  launchRing.style.opacity = '1';
+  launchRing.style.transform = `scale(${launchRingScale})`;
+  launchBtn.textContent = 'タップ！';
+  battleMsg.textContent = '円が重なった瞬間にタップ！';
+}
+function judgeLaunch(auto = false){
+  if (launchStep !== 'timing' || phase !== 'ready' || !fighters) return;
+  launchStep = 'done';
+  launchRing.style.opacity = '0';
+  const err = auto ? 9 : Math.abs(launchRingScale - 1);
+  const acc = Math.max(0, Math.min(1, 1 - err / 0.8));
+  power = 55 + 45 * acc;
+  const perfect = err <= 0.12;
+  if (perfect){
+    power = 100;
+    fighters.player.stats.maxSpin *= 1.15;   // ジャスト発射バフ：最大HP+15%
+    battleMsg.textContent = 'ジャスト発射！';
+  } else {
+    battleMsg.textContent = '';
+  }
+  timingRing.classList.remove('good', 'draw', 'bad');
+  timingRing.classList.add(perfect ? 'good' : err <= 0.35 ? 'draw' : 'bad');
+  setTimeout(() => timingRing.classList.remove('good', 'draw', 'bad'), 900);
+  launchBoth(power, 45 + Math.random() * 50);
+}
 launchBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
   ensureAudio();
   if (demoMode) return;   // デモ対戦ではボタン自体が無効
   if (phase === 'ready'){
-    charging = true; power = 0;
+    if (launchStep === 'idle') startLaunchTiming();
+    else if (launchStep === 'timing') judgeLaunch();
   } else if (phase === 'fight'){
     // 発射後は同じボタンがブーストボタンとして働く。タップした瞬間に発動し、
     // 持続時間（ブーストステータスで変動）発動し続ける。途中で止めることはできない。
@@ -3634,14 +3678,11 @@ function launchBoth(pPower, cPower){
   else { launchBtn.disabled = false; launchBtn.textContent = 'ブースト'; }
   powerFill.style.width = '0%';
 }
-function releaseLaunch(){
-  if (!charging) return;
-  charging = false;
-  if (phase !== 'ready' || !fighters) return;
-  launchBoth(power, 45 + Math.random() * 50);   // CPUも同時に発射（着地タイミングを揃える）
-}
-window.addEventListener('pointerup', releaseLaunch);
-window.addEventListener('pointercancel', releaseLaunch);
+window.addEventListener('pointerdown', e => {
+  if (screen !== 'battle' || phase !== 'ready' || launchStep !== 'timing' || menuOpen) return;
+  if (e.target.closest && e.target.closest('#menu-btn, #battle-menu')) return;
+  judgeLaunch();
+});
 
 /* --- ブーストの状態遷移（プレイヤー側・CPU側とも同じ仕様で対称） ---
    発動し、持続時間（gaugeMax）の間は BOOST_MULT。
@@ -3886,7 +3927,8 @@ function updateTimingUI(){
   updateBoostBtn();
   const P = fighters.player, C = fighters.cpu;
   const active = phase === 'fight' && P.launched && C.launched;
-  timingRing.style.opacity = active ? '1' : '0';
+  // v78：発射前は目標円として表示し続ける（発射後は衝突距離の円に切り替わる）
+  timingRing.style.opacity = (active || (phase === 'ready' && !demoMode)) ? '1' : '0';
   if (active){
     // 円の大きさはボディの縁同士の間隔（gap）に連動し、gap=0（接触）で点になる。
     // 平方根カーブなので、遠いときは縮みが遅く、近くなるにつれて徐々に速く縮む。
@@ -4547,9 +4589,10 @@ function animate(){
   renderer.clear();
   if (screen === 'battle'){
     if (!menuOpen){
-    if (charging){
-      power = Math.min(100, power + dt * 95);
-      powerFill.style.width = power + '%';
+    if (phase === 'ready' && launchStep === 'timing'){
+      launchRingScale -= dt * 1.8;
+      launchRing.style.transform = `scale(${Math.max(launchRingScale, 0).toFixed(3)})`;
+      if (launchRingScale <= 0.35) judgeLaunch(true);
     }
     // ヒットストップ：短時間だけバトル全体の時間経過をほぼ止める
     let bdt = dt;
