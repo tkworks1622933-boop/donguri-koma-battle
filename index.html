@@ -296,16 +296,17 @@
     30%{ box-shadow:0 0 0 7px rgba(207,111,42,.5); }
     100%{ box-shadow:0 0 0 0 rgba(207,111,42,0); }
   }
+  /* v81：高さを固定してグレード表示で下のボタンが上下にずれないように（レイアウトシフト対策） */
   #battle-msg{ font-size:14px; font-weight:700; color:#6e4520; text-shadow:0 1px 0 rgba(255,250,238,.9);
-    min-height:1.3em; }
+    height:38px; display:flex; align-items:center; justify-content:center; }
   /* v80：判定グレード表示（発射・衝突ジャスト共通）。後でロゴデザインに差し替え予定 */
   #battle-msg.grade-just, #battle-msg.grade-great, #battle-msg.grade-good, #battle-msg.grade-miss{
     font-size:30px; font-weight:900; font-style:italic; letter-spacing:.02em; line-height:1.1; }
-  #battle-msg.grade-just{ color:#2e6fd8; text-shadow:0 2px 0 rgba(23,38,66,.35), 0 0 14px rgba(109,184,255,.55); }
+  #battle-msg.grade-just{ color:#2e6fd8; text-shadow:0 2px 0 rgba(23,38,66,.35); }
   #battle-msg.grade-great{ color:#5d8a3c; text-shadow:0 2px 0 rgba(52,74,32,.35); }
   #battle-msg.grade-good{ color:#cf6f2a; text-shadow:0 2px 0 rgba(124,45,18,.30); }
   #battle-msg.grade-miss{ color:#7d7466; text-shadow:0 2px 0 rgba(74,45,18,.25); }
-  #battle-msg.pop{ animation:gradePop .28s ease-out; }
+  #battle-msg.pop{ animation:gradePop .28s ease-out; will-change:transform; }
   @keyframes gradePop{ 0%{ transform:scale(.4); opacity:0; } 60%{ transform:scale(1.18); opacity:1; } 100%{ transform:scale(1); } }
 
   /* ---------- タイミング円 ---------- */
@@ -354,7 +355,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v80</div>
+  <div id="version-label">v81</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -3657,9 +3658,14 @@ function syncFighters(dt, t){
    誤差で発射パワー（55〜100）とバフが決まる。ジャスト（誤差0.12以内）は
    パワー100＋最大HP+15%。縮み切るまでタップしなければ最低パワーで自動発射 */
 let launchTimingAt = 0;
+/* v81：縮小円の速さは5段階からランダム（従来の1.8が真ん中）。
+   目標円に届くまでの時間は約1.9秒〜0.9秒でばらける */
+const LAUNCH_SPEEDS = [1.26, 1.53, 1.8, 2.16, 2.61];
+let launchSpeed = 1.8;
 function startLaunchTiming(){
   launchStep = 'timing';
   launchTimingAt = performance.now();
+  launchSpeed = LAUNCH_SPEEDS[Math.floor(Math.random() * LAUNCH_SPEEDS.length)];
   launchRingScale = 3.4;
   launchRing.style.opacity = '1';
   launchRing.style.transform = `scale(${launchRingScale})`;
@@ -4629,7 +4635,7 @@ function animate(){
   if (screen === 'battle'){
     if (!menuOpen){
     if (phase === 'ready' && launchStep === 'timing'){
-      launchRingScale -= dt * 1.8;
+      launchRingScale -= dt * launchSpeed;
       launchRing.style.transform = `scale(${Math.max(launchRingScale, 0).toFixed(3)})`;
       if (launchRingScale <= 0.35) judgeLaunch(true);
     }
