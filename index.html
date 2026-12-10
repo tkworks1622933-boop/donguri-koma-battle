@@ -56,6 +56,10 @@
     transform-origin:bottom center;
     box-shadow:0 -14px 22px rgba(90,58,20,.35); }
   #screen-title > *{ position:relative; z-index:1; }
+  /* v79：タイトル左上にバージョン表記（リリースのたびに更新する） */
+  #version-label{ position:absolute; top:calc(6px + env(safe-area-inset-top)); left:10px;
+    z-index:2; font-size:12px; font-weight:700; color:rgba(61,36,8,.65);
+    text-shadow:0 1px 0 rgba(255,240,210,.5); }
   /* v75：テーマ画は背景透過PNG（title-theme.png）に差し替え、フェードは不要に */
   #title-hero img{ width:84%; max-width:520px; display:block; }
   #title-hero .title-logo{ width:96%; max-width:560px; height:auto; display:block;
@@ -341,6 +345,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
+  <div id="version-label">v79</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -3625,8 +3630,10 @@ function syncFighters(dt, t){
    スタートボタン → 画面外から縮んでくる円が目標円に重なった瞬間にタップ →
    誤差で発射パワー（55〜100）とバフが決まる。ジャスト（誤差0.12以内）は
    パワー100＋最大HP+15%。縮み切るまでタップしなければ最低パワーで自動発射 */
+let launchTimingAt = 0;
 function startLaunchTiming(){
   launchStep = 'timing';
+  launchTimingAt = performance.now();
   launchRingScale = 3.4;
   launchRing.style.opacity = '1';
   launchRing.style.transform = `scale(${launchRingScale})`;
@@ -3680,7 +3687,8 @@ function launchBoth(pPower, cPower){
 }
 window.addEventListener('pointerdown', e => {
   if (screen !== 'battle' || phase !== 'ready' || launchStep !== 'timing' || menuOpen) return;
-  if (e.target.closest && e.target.closest('#menu-btn, #battle-menu')) return;
+  if (performance.now() - launchTimingAt < 300) return;   // スタートのタップ自体で判定しない
+  if (e.target.closest && e.target.closest('#menu-btn, #battle-menu, #launch-btn')) return;
   judgeLaunch();
 });
 
