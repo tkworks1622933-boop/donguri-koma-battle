@@ -330,8 +330,10 @@
     <div class="chips" id="chips-axis"></div>
     <div class="group-label">オプション</div>
     <div class="chips" id="chips-option"></div>
-    <div class="group-label">レベル</div>
-    <div class="chips" id="chips-difficulty"></div>
+    <div id="level-row">
+      <div class="group-label">レベル</div>
+      <div class="chips" id="chips-difficulty"></div>
+    </div>
     <div class="group-label" style="display:none">ブースト倍率（デバッグ）</div>
     <div class="chips" style="display:none"><input type="number" id="boost-mult-input" class="num-input" value="2" step="0.5" min="0.5" max="50"></div>
     <button id="battle-btn" class="btn">バトル開始</button>
@@ -4073,6 +4075,9 @@ function buildModeChips(){
 }
 function updateModeDesc(){
   document.getElementById('mode-desc').textContent = MODES[gameMode].desc;
+  // v69：レベル選択は対戦専用（連戦・サドンデスはステージ表がCPU難易度を決める）ため、
+  // 連戦・サドンデスでは組み立て画面のレベル行を隠す
+  document.getElementById('level-row').style.display = gameMode === 'versus' ? '' : 'none';
 }
 buildModeChips();
 updateModeDesc();
