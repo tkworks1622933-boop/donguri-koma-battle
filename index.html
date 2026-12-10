@@ -41,21 +41,28 @@
       repeating-linear-gradient(0deg,
         #7d5a2a 0 2px, #a67c3f 2px 5px, #b98d4f 5px 30px, #ab8145 30px 50px, #8a6530 50px 52px),
       linear-gradient(#b98d4f, #8a6530);
-    padding:calc(8px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom)); }
+    padding:calc(8px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom));
+    overflow:hidden; }
   #title-hero{ width:100%; display:flex; flex-direction:column; align-items:center;
-    position:relative; }
-  #title-hero::before{ content:''; position:absolute; inset:-4% -6% -2% -6%; z-index:0;
-    background:radial-gradient(ellipse at 50% 46%,
-      rgba(46,26,9,.92) 0%, rgba(46,26,9,.88) 52%, rgba(46,26,9,.45) 72%, rgba(46,26,9,0) 88%);
-    filter:blur(6px); }
-  #title-hero img, #title-hero .title-logo{ position:relative; z-index:1; }
+    position:relative; z-index:1; }
+  /* v73：画面全体を通路に（奥壁＋下部の床）。ぼかしプレートは廃止 */
+  #screen-title::before{ content:''; position:absolute; left:-14%; right:-14%; bottom:-6%;
+    height:34%; z-index:0;
+    background:
+      repeating-linear-gradient(90deg, rgba(90,58,20,.5) 0 2px, rgba(255,240,210,.12) 2px 4px, rgba(0,0,0,0) 4px 64px),
+      repeating-linear-gradient(0deg, rgba(120,80,35,.16) 0 1px, rgba(0,0,0,0) 1px 11px),
+      linear-gradient(#d9b57c, #b98d4f);
+    transform:perspective(320px) rotateX(56deg);
+    transform-origin:bottom center;
+    box-shadow:0 -14px 22px rgba(30,16,4,.5); }
+  #screen-title > *{ position:relative; z-index:1; }
   #title-hero img{ width:84%; max-width:520px; display:block; }
   #title-hero .title-logo{ width:96%; max-width:560px; height:auto; display:block;
     margin-top:-17%; position:relative; }
   /* v70：ロゴとモードUIの間の帯。3Dどんぐりがランダムなパーツ・間隔で左右から走る
      v71：帯の背景をオーク調の通路に（奥壁＝横板、床＝パースの付いた縦板、
      上下の梁影と左右の暗がりで「通路が空いている」見え方にする） */
-  #title-runway{ width:100%; height:132px; margin-top:2px; pointer-events:none;
+  #title-runway{ width:100%; height:180px; margin-top:2px; pointer-events:none;
     position:relative; overflow:hidden;
     background:
       /* 奥壁の木目（細い縦の色ムラ） */
@@ -351,7 +358,6 @@
   </div>
   <div id="title-runway"></div>
   <div id="title-mode">
-    <div class="group-label">ゲームモード</div>
     <div class="chips" id="chips-mode"></div>
     <div id="mode-desc"></div>
     <div id="start-row">
@@ -359,7 +365,6 @@
       <button id="record-btn" class="btn sub">レコード</button>
     </div>
   </div>
-  <button id="demo-btn" class="btn sub">デモ対戦</button>
 </div>
 
 <!-- 組み立て -->
@@ -3947,7 +3952,7 @@ function stopDemo(dest = 'title'){
   resultScreen.style.pointerEvents = '';
   showScreen(dest);
 }
-document.getElementById('demo-btn').addEventListener('click', () => { ensureAudio(); startDemo(); });
+// v73：タイトルのデモ対戦ボタンは廃止（デモ機能自体はコードに残置）
 demoExitBtn.addEventListener('click', () => stopDemo());
 
 /* --- v51：対戦中メニュー（左下ボタン）。開いている間は対戦を一時停止する --- */
@@ -4165,7 +4170,7 @@ const titleRunway = (() => {
   function spawn(){
     const dir = Math.random() < 0.5 ? 1 : -1;
     const top = buildTopMesh(randomBuildFromGroup(-1), dir > 0 ? 'player' : 'cpu');
-    const scale = 1.0 + Math.random() * 0.2;
+    const scale = 1.3 + Math.random() * 0.25;
     top.scale.setScalar(scale);
     const z = (Math.random() - 0.5) * 1.1;
     top.position.set(-dir * (halfW + 1.6), -1.52, z);
