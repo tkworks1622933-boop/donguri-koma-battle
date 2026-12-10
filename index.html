@@ -1372,6 +1372,45 @@ function updateRings(dt){
   }
 }
 
+/* --- 回復の光の筒（v66：サドンデスの回復演出のメイン） ---
+   コマを中心に立つ半透明グリーンの円柱（加算ブレンドで発光らしく）。
+   出現→フェードアウトで消える。対象コマは移動し続けるので、表示中は毎フレーム追従する */
+const healCylPool = [];
+for (let i = 0; i < 2; i++){
+  const m = new THREE.Mesh(
+    new THREE.CylinderGeometry(1, 1, 1, 32, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x5cff8a, transparent: true, opacity: 0,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.visible = false;
+  battleScene.add(m);
+  healCylPool.push({ mesh: m, t: 0, dur: 0.9, follow: null, active: false });
+}
+function spawnHealCylinder(f){
+  const c = healCylPool.find(c => !c.active) || healCylPool[0];
+  c.follow = f;
+  c.t = 0; c.active = true; c.mesh.visible = true;
+  const r = f.stats.radius * 1.5 + 0.15;   // コマをすっぽり包む半径
+  const h = 2.4;                            // コマの高さ程度
+  c.mesh.scale.set(r, h, r);
+  const d = Math.hypot(f.x, f.z);
+  c.mesh.position.set(f.x, bowlY(Math.min(d, ARENA_R)) + 0.07 + h / 2, f.z);
+}
+function updateHealCylinders(dt){
+  for (const c of healCylPool){
+    if (!c.active) continue;
+    c.t += dt;
+    const k = c.t / c.dur;
+    if (k >= 1){ c.active = false; c.mesh.visible = false; c.follow = null; continue; }
+    if (c.follow){   // 対象コマの移動に追従（サドンデスのつなぎ中もコマは周回し続ける）
+      const f = c.follow, d = Math.hypot(f.x, f.z);
+      c.mesh.position.set(f.x, bowlY(Math.min(d, ARENA_R)) + 0.07 + c.mesh.scale.y / 2, f.z);
+    }
+    // 出現は速く（0.2までで立ち上がり）、そこから滑らかにフェードアウト
+    const a = k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8;
+    c.mesh.material.opacity = 0.34 * a;
+  }
+}
+
 /* --- 衝撃バースト（カメラ向きスプライト。色でジャストの勝敗を伝える） ---
    テクスチャは Canvas でプロシージャル生成した白基調の放射バースト。
    SpriteMaterial の color で着色するので、色違いは同じテクスチャを使い回す。
@@ -1738,6 +1777,7 @@ function triggerClashFX(x, z, strength, just, y = null){
 function updateFX(dt){
   updateSparks(dt);
   updateRings(dt);
+  updateHealCylinders(dt);
   updateBursts(dt);
   updateVortex(dt);
   updateFlames(dt);
@@ -1917,7 +1957,7 @@ function makeFighter(sel, side, bonusSt = null){
     sel, stats, mesh,
     x:0, z:0, vx:0, vz:0, spin: stats.maxSpin,   // 体力は最大値で始める
     launched:false,
-    fails:0, dying:false, dyingSeq:0,
+    fails:0, dying:false, dyingSeq:0, gutsUsed:false,   // v66：サドンデスの踏ん張り使用済み（敵1体につき1回）
     phase: Math.random() * Math.PI * 2,
     spinDir: side === 'player' ? -1 : 1,
     orbit: 1,   // 土俵を周回する向き（両者とも時計回り）
@@ -2107,9 +2147,11 @@ function startFinish(win, winnerJ, loserJ, winnerBoost, loserBoost){
   // v26：ムービー決着の結果表示は盤面に戻らず、ズームした勝者のムービー画面のまま
   finishSeq.movie = finishRoute(pattern) === 'movie';
   // v61：サドンデスではムービーを挟まず、盤面側の決着モーションを短縮して次へつなぐ
+  // v66：ブースト決着パターンの3カメ切り替え（cuts）も切る——サドンデスはカメラを
+  // 切り替えず、通常カメラのままコマの動きだけで見せる（大樹の指示）
   if (gameMode === 'sudden' && modeActive){
     finishSeq.movie = false;
-    finishSeq.prm = { ...prm, dur: Math.max(0.9, prm.dur * 0.55) };
+    finishSeq.prm = { ...prm, dur: Math.max(0.9, prm.dur * 0.55), cuts: false };
   }
   if (finishSeq.movie){
     finishSeq.prm = { ...prm, dur: MOVIE_DUR };
@@ -3007,10 +3049,12 @@ function markDying(){
      × 敗者ブーストの与ダメ追加 × 勝者ブーストの防御
    - ジャスト／相殺の被ダメは素ダメの TAKEN_FLOOR_RATE 倍を下限とする */
 const MODE_DMG_MULT = 2.0;   // v64-65：連戦／サドンデスは試合を圧縮するため両者ダメージ倍増（対戦・デモは等倍）
+const GUTS_SPIN_RATE = 0.3;   // v66：サドンデスの踏ん張りで戻るスピン（最大HPに対する割合）
 function computeClashDamage(pc, pOK, cOK, pBoost, cBoost){
   const M = (gameMode === 'gauntlet' || gameMode === 'sudden') ? MODE_DMG_MULT : 1;
   const P_ATK = gameMode === 'sudden' ? 1.3 : 1;    // v65：サドンデス限定ハンディ（プレイヤー与ダメ増）
   const P_DEF = gameMode === 'sudden' ? 0.75 : 1;   // v65：サドンデス限定ハンディ（プレイヤー被ダメ減）
+  const P_JUST_DEF = gameMode === 'sudden' ? 0.5 : 1;   // v66：サドンデス限定、ジャスト成功時の自機チップ被ダメをさらに半減
   if (pOK && cOK){
     const drawTo = (base, atkBoost, defBoost) => Math.max(
       base * DRAW_DMG_RATE * (atkBoost ? BOOST_ATK_BONUS : 1) * (defBoost ? BOOST_DEF_RATE : 1),
@@ -3029,7 +3073,7 @@ function computeClashDamage(pc, pOK, cOK, pBoost, cBoost){
     const winnerTaken = Math.max(
       winnerBase * JUST_DEF_RATE * (lBoost ? BOOST_ATK_BONUS : 1) * (wBoost ? BOOST_DEF_RATE : 1),
       winnerBase * TAKEN_FLOOR_RATE);
-    return pOK ? { toP: winnerTaken * M * P_DEF, toC: loserTaken * M * P_ATK } : { toP: loserTaken * M * P_DEF, toC: winnerTaken * M * P_ATK };
+    return pOK ? { toP: winnerTaken * M * P_DEF * P_JUST_DEF, toC: loserTaken * M * P_ATK } : { toP: loserTaken * M * P_DEF, toC: winnerTaken * M * P_ATK };
   }
   return { toP: pc.dmgToP * M * P_DEF, toC: pc.dmgToC * M * P_ATK };
 }
@@ -3056,6 +3100,21 @@ function resolvePendingClash(){
   const finishWith = (win) => startFinish(win,
     win ? pOK : cOK, win ? cOK : pOK,
     win ? pBoost : cBoost, win ? cBoost : pBoost);
+  // v66：サドンデス限定・自機の「踏ん張り」（ガッツ）。瀕死の自機がこの接触で敗北する
+  // はずだった場合、敵1体につき1回だけ敗北を取り消し、瀕死を解いてスピンを最大HPの
+  // GUTS_SPIN_RATE まで戻し、通常の衝突解決に落とす（金色バーストで発動を見せる）。
+  // 自機だけがジャスト成功した生存ケース（敗北しない）では発動せず、無駄に消費しない
+  if (gameMode === 'sudden' && modeActive && P.dying && !P.gutsUsed){
+    const playerLoses = C.dying
+      ? (pOK !== cOK ? !pOK : P.dyingSeq < C.dyingSeq)
+      : !(pOK && !cOK);
+    if (playerLoses){
+      P.gutsUsed = true;
+      P.dying = false;
+      P.spin = P.stats.maxSpin * GUTS_SPIN_RATE;
+      spawnBurst(P.x, P.z, 0xffd700, { from: 1.2, to: 3.4, dur: 0.45, opacity: 1.0 });
+    }
+  }
   // 瀕死のコマが関わる衝突は、通常の結果適用より先に決着を判定する。
   // v21: 原則として瀕死側はこの接触で決着するが、唯一の例外として
   // 「瀕死側だけがジャスト成功し、相手が失敗」した場合は瀕死側が生存する
@@ -3188,7 +3247,8 @@ function stepFighterSolo(f, sdt, fMult){
   const spdScale = paceMult * f.stats.spdMult;
   const driveScale = spdScale * fMult;   // 駆動力用のスケール（ブースト倍率込み。非ブースト時は fMult=1 で従来どおり）
   // スピン減衰（ステータスに依存しない一定値）
-  f.spin -= SPIN_DECAY * sdt;
+  // v66：サドンデスでは自機だけ自然消費なし（HP持ち越しの継戦を支えるハンディ。CPUは従来どおり減衰）
+  if (!(gameMode === 'sudden' && modeActive && fighters && f === fighters.player)) f.spin -= SPIN_DECAY * sdt;
   const d = Math.hypot(f.x, f.z);
   // すり鉢効果：斜面に沿って中心へ引かれる（距離に比例。傾斜強化で係数2.4→3.0）
   // 縁（ARENA_R）の外側では斜面が下向きに転じるので、外へ滑り落ちる力に切り替える
@@ -4192,11 +4252,12 @@ function updateSuddenTransition(dt){
     const L = finishSeq.loser;
     battleScene.remove(L.mesh);
     disposeTop(L.mesh);
-    // 回復演出：最大HPの30%回復。瀕死のまま勝った場合はここで瀕死も解ける
+    // 回復演出：最大HPの50%回復（v65）。瀕死のまま勝った場合はここで瀕死も解ける
     P.spin = Math.min(P.stats.maxSpin, P.spin + P.stats.maxSpin * SUDDEN_HEAL_RATE);
     if (P.spin > 0) P.dying = false;
+    // v66：回復の見た目は「緑の光の筒」がメイン（コマを包んでフェードアウト）。リングは併用
+    spawnHealCylinder(P);
     spawnRing(P.x, P.z, 0.9, true, 0x7ac74f);
-    spawnSparks(P.x, bowlHeightAt(P.x, P.z) + 1.0, P.z, 26, 2.2, true);
   }
   if (tr.healed && tr.t >= 1.5){
     suddenTrans = null;
@@ -4210,6 +4271,7 @@ function updateSuddenTransition(dt){
    HP・ブースト・バトル内時計はそのまま持ち越す */
 function spawnSuddenNext(){
   modeStage = modeWins + 1;
+  fighters.player.gutsUsed = false;   // v66：踏ん張りは敵1体につき1回——敵が替わったら回復
   setupStageCpu(modeStage);
   fighters.cpu = makeFighter(cpuBuild, 'cpu', cpuBonusSt);
   boostC = makeBoostState(fighters.cpu.stats.boostDur);
