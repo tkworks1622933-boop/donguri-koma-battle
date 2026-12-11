@@ -212,9 +212,15 @@
   .sound-btn.off .waves{ display:none; }
   /* v88：メニューヘッダー（見出しを目立たせ、ミュートは右上端） */
   .menu-head{ position:relative; min-height:52px; display:flex;
-    align-items:center; justify-content:center; }
-  .menu-head .sound-btn{ position:absolute; right:0; top:0; }
-  .menu-head .record-title{ font-size:22px; letter-spacing:.14em; }
+    align-items:center; justify-content:center;
+    /* v89：濃い色の帯＋白文字（カードの端まで広げる） */
+    margin:-18px -18px 2px; padding:12px 18px;
+    background:linear-gradient(#6e4520,#3d2408);
+    border-radius:13px 13px 0 0; box-shadow:0 3px 8px rgba(46,32,16,.35); }
+  .menu-head .sound-btn{ position:absolute; right:14px; top:50%; transform:translateY(-50%); }
+  .menu-head .sound-btn:active{ transform:translateY(calc(-50% + 2px)); }
+  .menu-head .record-title{ font-size:22px; letter-spacing:.14em; color:#fff8ec;
+    text-shadow:0 2px 3px rgba(0,0,0,.45); }
   #howto-note{ display:none; margin:0; font-size:13px; text-align:center; color:#6e4520; }
   #howto-note.open{ display:block; }
   #build-title-btn{ position:absolute; top:calc(10px + env(safe-area-inset-top)); left:10px; z-index:5; }
@@ -373,7 +379,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v88</div>
+  <div id="version-label">v89</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
