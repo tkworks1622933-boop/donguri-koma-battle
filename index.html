@@ -355,7 +355,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v83</div>
+  <div id="version-label">v84</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -4304,6 +4304,9 @@ document.getElementById('menu-btn').addEventListener('click', () => setMenu(true
 document.getElementById('menu-resume').addEventListener('click', () => setMenu(false));
 document.getElementById('menu-sound').addEventListener('click', () => { ensureAudio(); setSoundOn(!soundOn); });
 setSoundOn(soundOn);   // 保存済みのON/OFFをボタン表示に反映
+/* v84：画面のどこをタップしても音声を解錠してBGMを開始する
+   （ボタン経由でしか ensureAudio が呼ばれず、タイトルで無音のままになるのを防ぐ） */
+document.addEventListener('pointerdown', () => ensureAudio());
 /* v82：ボタン類のタップ音（発射ボタンはグレード音と重なるので除外） */
 document.addEventListener('click', e => {
   if (!e.target.closest) return;
