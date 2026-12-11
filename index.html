@@ -199,6 +199,21 @@
     box-shadow:0 10px 30px rgba(46,32,16,.4);
   }
   #battle-menu .menu-card .btn{ width:100%; }
+  /* v87：正方形アイコンボタン（音設定・タイトルメニューで統一） */
+  .icon-btn{ width:52px; height:52px; flex:0 0 auto; border-radius:12px; cursor:pointer;
+    border:3px solid #5e3b1b; background:linear-gradient(#f8eed6,#f3e5c4); color:#5e3b1b;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 3px 0 #c8a165, 0 6px 14px rgba(110,69,32,.25); font:inherit; }
+  .icon-btn:active{ transform:translateY(2px); box-shadow:0 1px 0 #c8a165; }
+  .icon-btn svg{ width:30px; height:30px; display:block; }
+  .sound-btn .slash{ display:none; }
+  .sound-btn.off{ color:#a08b6d; }
+  .sound-btn.off .slash{ display:block; }
+  .sound-btn.off .waves{ display:none; }
+  .sound-row{ display:flex; align-items:center; justify-content:space-between;
+    font-size:15px; font-weight:700; }
+  #howto-note{ display:none; margin:0; font-size:13px; text-align:center; color:#6e4520; }
+  #howto-note.open{ display:block; }
   #build-title-btn{ position:absolute; top:calc(10px + env(safe-area-inset-top)); left:10px; z-index:5; }
   #screen-sim{ align-items:center; justify-content:flex-start; overflow-y:auto; padding:20px 12px; background:rgba(243,229,200,.94); }
   #sim-card{
@@ -230,7 +245,7 @@
   #start-row{ display:flex; gap:10px; margin-top:16px; }
   #screen-title #start-row .btn{ margin-top:0; }
   #start-row #play-btn{ flex:1 1 auto; }
-  #start-row #record-btn{ flex:0 0 auto; }
+  #start-row #title-menu-btn{ width:auto; height:auto; align-self:stretch; padding:0 18px; }
   /* v61：レコード表示モーダル（対戦中メニューと同じ流儀） */
   #record-modal{ position:fixed; inset:0; z-index:20; display:none;
     align-items:center; justify-content:center; background:rgba(46,32,16,.45); }
@@ -355,7 +370,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v86</div>
+  <div id="version-label">v87</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -382,7 +397,7 @@
     <div id="mode-desc"></div>
     <div id="start-row">
       <button id="play-btn" class="btn">開始</button>
-      <button id="record-btn" class="btn sub">レコード</button>
+      <button id="title-menu-btn" class="icon-btn" aria-label="メニュー"><svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/></g></svg></button>
     </div>
   </div>
 </div>
@@ -455,7 +470,8 @@
   <div id="battle-menu">
     <div class="menu-card">
       <button id="menu-resume" class="btn">再開</button>
-      <button id="menu-sound" class="btn sub">音：ON</button>
+      <div class="sound-row"><span>音</span>
+        <button id="menu-sound" class="icon-btn sound-btn" aria-label="音のオン・オフ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9.5a3.6 3.6 0 0 1 0 5"/><path d="M18.4 7a7 7 0 0 1 0 10"/></g><line class="slash" x1="4" y1="20" x2="20" y2="4" stroke="#c0451f" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
       <button id="menu-build" class="btn sub">組み立てにもどる</button>
       <button id="menu-title" class="btn sub">タイトルにもどる</button>
     </div>
@@ -465,9 +481,13 @@
 <!-- レコード（v61） -->
 <div id="record-modal">
   <div class="menu-card">
-    <p class="record-title">レコード</p>
+    <p class="record-title">メニュー</p>
     <p class="record-line">連戦ベスト：<span id="record-gauntlet">0</span>連勝</p>
     <p class="record-line">サドンデスベスト：<span id="record-sudden">0</span>体撃破</p>
+    <div class="sound-row"><span>音</span>
+      <button id="title-sound" class="icon-btn sound-btn" aria-label="音のオン・オフ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9.5a3.6 3.6 0 0 1 0 5"/><path d="M18.4 7a7 7 0 0 1 0 10"/></g><line class="slash" x1="4" y1="20" x2="20" y2="4" stroke="#c0451f" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <button id="howto-btn" class="btn sub">使い方</button>
+    <p id="howto-note">準備中</p>
     <button id="record-close" class="btn sub">閉じる</button>
   </div>
 </div>
@@ -1825,8 +1845,10 @@ function setSoundOn(on){
   soundOn = on;
   try { localStorage.setItem('donguriKoma.sound', on ? 'on' : 'off'); } catch(e){}
   if (masterGain) masterGain.gain.value = on ? 0.9 : 0;
-  const b = document.getElementById('menu-sound');
-  if (b) b.textContent = on ? '音：ON' : '音：OFF';
+  document.querySelectorAll('.sound-btn').forEach(b => {
+    b.classList.toggle('off', !on);
+    b.setAttribute('aria-pressed', String(on));
+  });
 }
 function ensureAudio(){
   if (!audioCtx){
@@ -4305,7 +4327,10 @@ function leaveBattle(dest){
 }
 document.getElementById('menu-btn').addEventListener('click', () => setMenu(true));
 document.getElementById('menu-resume').addEventListener('click', () => setMenu(false));
-document.getElementById('menu-sound').addEventListener('click', () => { ensureAudio(); setSoundOn(!soundOn); });
+document.querySelectorAll('.sound-btn').forEach(b =>
+  b.addEventListener('click', () => { ensureAudio(); setSoundOn(!soundOn); }));
+document.getElementById('howto-btn').addEventListener('click', () =>
+  document.getElementById('howto-note').classList.toggle('open'));
 setSoundOn(soundOn);   // 保存済みのON/OFFをボタン表示に反映
 /* v84：画面のどこをタップしても音声を解錠してBGMを開始する
    （ボタン経由でしか ensureAudio が呼ばれず、タイトルで無音のままになるのを防ぐ） */
@@ -4571,7 +4596,7 @@ function saveBest(key, v){ try { localStorage.setItem(key, String(v)); } catch {
 let bestGauntlet = loadBest(RECORD_KEYS.gauntlet);
 let bestSudden = loadBest(RECORD_KEYS.sudden);
 const recordModal = document.getElementById('record-modal');
-document.getElementById('record-btn').addEventListener('click', () => {
+document.getElementById('title-menu-btn').addEventListener('click', () => {
   document.getElementById('record-gauntlet').textContent = bestGauntlet;
   document.getElementById('record-sudden').textContent = bestSudden;
   recordModal.classList.add('open');
