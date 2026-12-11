@@ -396,7 +396,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v93</div>
+  <div id="version-label">v94</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -1376,7 +1376,10 @@ let BOOST_MULT = 2;         // ブースト倍率（デバッグ入力の初期�
 const BOOST_FADE = 1.0;     // 発動が切れた後、通常速度へ戻るまでにかける秒数
 const BOOST_DMG = 2;        // ブースト発動中にジャストの勝敗がついたときのダメージ倍率（発動中ずっと有効）
 const BOOST_GAUGE_MAX = 5.0;   // ブーストゲージ容量の既定値（バランス型＝ブースト10の持続時間）。v39: 実際の容量は各コマのブーストステータスで決まる持続時間（stats.boostDur）
-const BOOST_RECOVER_RATE = 0.75;  // ゲージ回復の遅さ（減った分のこの倍の時間をかけて戻る）。v30: 1.5→0.75に半減（全消費で3.75秒）
+/* v94：BPは時間回復を廃止し、成功で貯める方式に（大樹の指示）。
+   スタート時0、シュートのグレードで初期値、衝突タップ成功で加算。満タン＋クールタイムで使用可 */
+const BP_SHOOT = { just: 1.0, great: 0.7, good: 0.4, miss: 0.15 };  // シュート初期BP（ゲージ比）
+const BP_TAP = 0.35;   // 衝突タップ成功1回で増えるBP（ゲージ比）
 const BOOST_COOLDOWN = 0.5;    // ゲージがMaxに戻ってから再使用できるまでの秒数。v30: 1.0→0.5に半減
 const BOOST_PULL = 6.0;        // ブースト中の引き寄せ加速度の係数（相手方向）。v29: 実際の加速度は BOOST_PULL × (倍率-1)（正規化なし）。倍率30で 174、テンション最大4.0や序盤ブースト1.5よりはるかに強い
 /* スタート方式：時計の文字盤の位置から、目標の時計位置へ真っ直ぐ発射する直進ダッシュ。
@@ -2365,10 +2368,22 @@ let paceMult = 1;           // 相殺で上がる移動速度の倍率（両コ�
    fullT: ゲージがMaxまで回復した時刻（クールタイムの起点。未回復なら -1） */
 function makeBoostState(gaugeMax = BOOST_GAUGE_MAX){
   // v39: ゲージ容量＝そのコマのブースト持続時間（発動で全消費するので、持続時間と容量は同じ値）
-  return { startT: -1, endT: -1, gauge: gaugeMax, gaugeMax, canUse: true, fullT: -1 };
+  return { startT: -1, endT: -1, gauge: 0, gaugeMax, canUse: false, fullT: -1 };   // v94：BPは0スタート
 }
 let boostP = makeBoostState();   // fighters.player 用（デモ対戦ではCPU1）
 let boostC = makeBoostState();   // fighters.cpu 用（デモ対戦ではCPU2）
+/* v94：BP加算（frac＝ゲージ比）。ブースト発動中は残り時間表示のため加算しない。
+   満タンになったらクールタイムの起点を記録する */
+function addBp(bs, frac){
+  if (btClock < bs.endT) return;
+  bs.gauge = Math.min(bs.gaugeMax, bs.gauge + frac * bs.gaugeMax);
+  if (bs.gauge >= bs.gaugeMax && bs.fullT < 0) bs.fullT = btClock;
+}
+/* CPUのシュートパワー（45〜95）から初期BP比へ（15〜70%） */
+function cpuShootBp(powerVal){
+  const acc = Math.max(0, Math.min(1, (powerVal - 55) / 45));
+  return 0.15 + 0.55 * acc;
+}
 let dyingCounter = 0;       // 瀕死になった順序の採番（どちらが先に瀕死になったかの記録用）
 let firstClash = false;     // 初接触が済んだかどうか（序盤ブーストの終了条件）
 let tapTimes = [];          // プレイヤーのタップ時刻（performance.now系）
@@ -3542,6 +3557,9 @@ function resolvePendingClash(){
   // 発動が切れていれば、速度の減衰が残っていてもダメージは通常に戻る
   const pBoost = boostActiveOf(boostP);
   const cBoost = boostActiveOf(boostC);
+  // v94：タップ成功でBP加算（相殺なら両者。ブースト発動中は addBp 側で除外）
+  if (pOK) addBp(boostP, BP_TAP);
+  if (cOK) addBp(boostC, BP_TAP);
   // 決着時は即結果表示にせず、決着演出（v22）へ渡す。
   // win から勝者・敗者それぞれのジャスト成否とブースト状態を引く
   const finishWith = (win) => startFinish(win,
@@ -4016,7 +4034,9 @@ function judgeLaunch(auto = false){
   timingRing.classList.remove('good', 'draw', 'bad');
   timingRing.classList.add(perfect ? 'good' : err <= 0.35 ? 'draw' : 'bad');
   setTimeout(() => timingRing.classList.remove('good', 'draw', 'bad'), 900);
-  launchBoth(power, 45 + Math.random() * 50);
+  const bpFrac = err <= 0.12 ? BP_SHOOT.just : err <= 0.35 ? BP_SHOOT.great
+               : err <= 0.8 ? BP_SHOOT.good : BP_SHOOT.miss;
+  launchBoth(power, 45 + Math.random() * 50, bpFrac);
 }
 launchBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
@@ -4034,7 +4054,10 @@ launchBtn.addEventListener('pointerdown', e => {
   }
 });
 /* 両コマを同時に発射してバトルを開始する（通常モード・デモ対戦で共用） */
-function launchBoth(pPower, cPower){
+function launchBoth(pPower, cPower, pBpFrac = null){
+  // v94：初期BP（プレイヤーはシュートのグレード、CPU／デモはパワー換算）
+  addBp(boostP, pBpFrac !== null ? pBpFrac : cpuShootBp(pPower));
+  addBp(boostC, cpuShootBp(cPower));
   playLaunchWhoosh();
   launchFighter(fighters.player, PLAYER_START_HOUR, PLAYER_TARGET_HOUR, pPower);
   launchFighter(fighters.cpu, CPU_START_HOUR, CPU_TARGET_HOUR, cPower);
@@ -4093,10 +4116,8 @@ function updateBoostState(bs, dt, wrapEl){
   if (btClock < bs.endT){
     // 発動中：ゲージは残り発動時間そのもの
     bs.gauge = Math.max(0, bs.endT - btClock);
-  } else if (bs.gauge < bs.gaugeMax){
-    bs.gauge = Math.min(bs.gaugeMax, bs.gauge + dt / BOOST_RECOVER_RATE);
-    if (bs.gauge >= bs.gaugeMax && bs.fullT < 0) bs.fullT = btClock;
   }
+  // v94：時間回復はなし。BPはシュート／タップ成功でのみ増える（addBp）
   if (!bs.canUse && bs.fullT >= 0 && btClock - bs.fullT >= BOOST_COOLDOWN){
     bs.canUse = true;
     bs.fullT = -1;
@@ -4877,7 +4898,9 @@ function spawnSuddenNext(){
   dyingCounter = 0;
   finishSeq = null;
   clearBattleMsg();
-  launchFighter(fighters.cpu, CPU_START_HOUR, CPU_TARGET_HOUR, 45 + Math.random() * 50);
+  const cPower = 45 + Math.random() * 50;
+  addBp(boostC, cpuShootBp(cPower));   // v94：次の敵も初期BPあり（プレイヤーのBPは持ち越し）
+  launchFighter(fighters.cpu, CPU_START_HOUR, CPU_TARGET_HOUR, cPower);
   phase = 'fight';
   updateModeHud();
 }
