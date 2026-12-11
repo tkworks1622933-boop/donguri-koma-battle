@@ -396,7 +396,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v91</div>
+  <div id="version-label">v92</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -3990,7 +3990,7 @@ function startLaunchTiming(){
   launchBtn.textContent = 'タップ！';
   clearTimeout(battleMsgTimer);
   battleMsg.className = '';
-  battleMsg.textContent = '円が重なった瞬間にタップ！';
+  battleMsg.textContent = '';   // v92：開始時の説明文は削除（遊び方に集約）
   startLaunchTone();
 }
 function judgeLaunch(auto = false){
