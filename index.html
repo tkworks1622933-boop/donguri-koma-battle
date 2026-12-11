@@ -355,7 +355,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v82</div>
+  <div id="version-label">v83</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -1841,6 +1841,7 @@ function ensureAudio(){
     for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
+  startBgm();
 }
 function playHit(strength, just){
   if (!audioCtx || audioCtx.state !== 'running') return;
@@ -1948,6 +1949,142 @@ function stopLaunchTone(){
   o.stop(audioCtx.currentTime + 0.12);
 }
 
+
+/* --- v83：BGM（WebAudio合成ループ。和風・祭り囃子寄り、都節音階 D Eb G A Bb）
+   4小節×16ステップのシーケンサをオーディオ時計に先読みスケジュールするので継ぎ目なし。
+   場面でテンポと密度を変える：calm（タイトル/組み立て）104BPM・疎ら、
+   battle 136BPM・太鼓と締太鼓が入る。テンポは滑らかに遷移する */
+const BGM = { playing:false, step:0, nextTime:0, bpm:104, targetBpm:104, scene:'calm', timer:null, gain:null };
+const BGM_ROOT = 293.66;   // D4
+const bgmFreq = semi => BGM_ROOT * Math.pow(2, semi / 12);
+/* メロディ（半音オフセット、nullは休符）。4小節分 */
+const BGM_MELODY = [
+  12,null,null,13, null,12,null,null, 8,null,7,null, 5,null,null,null,
+  12,null,null,13, null,17,null,null, 13,null,12,null, 8,null,7,null,
+  8,null,8,null, 12,null,13,null, 12,null,8,null, 7,null,5,null,
+  7,null,5,null, 1,null,0,null, null,null,7,null, 12,null,null,null,
+];
+/* ベース（小節ごとのルート進行 D D Bb Eb→A）。ステップ0,6,8,14に置く */
+const BGM_BASS_ROOTS = [0, 0, 8, 1];
+function bgmInit(){
+  if (BGM.gain || !audioCtx) return;
+  BGM.gain = audioCtx.createGain();
+  BGM.gain.gain.value = 0.5;
+  BGM.gain.connect(masterGain);
+  // 簡易ディレイで空間感を足す
+  const delay = audioCtx.createDelay(1); delay.delayTime.value = 0.27;
+  const fb = audioCtx.createGain(); fb.gain.value = 0.24;
+  const wet = audioCtx.createGain(); wet.gain.value = 0.16;
+  BGM.gain.connect(delay); delay.connect(fb); fb.connect(delay);
+  delay.connect(wet); wet.connect(masterGain);
+}
+function startBgm(){
+  if (!audioCtx || BGM.playing) return;
+  bgmInit();
+  BGM.playing = true;
+  BGM.step = 0;
+  BGM.nextTime = audioCtx.currentTime + 0.06;
+  BGM.timer = setInterval(bgmSchedule, 25);
+}
+function setBgmScene(scene){
+  BGM.scene = scene;
+  BGM.targetBpm = scene === 'battle' ? 136 : 104;
+}
+function bgmSchedule(){
+  if (!audioCtx) return;
+  while (BGM.nextTime < audioCtx.currentTime + 0.14){
+    bgmPlayStep(BGM.step, BGM.nextTime);
+    BGM.nextTime += 60 / BGM.bpm / 4;
+    BGM.step = (BGM.step + 1) % 64;
+    BGM.bpm += (BGM.targetBpm - BGM.bpm) * 0.06;
+  }
+}
+function bgmTaiko(t, vol){
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(125, t);
+  o.frequency.exponentialRampToValueAtTime(46, t + 0.16);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+  o.connect(g); g.connect(BGM.gain);
+  o.start(t); o.stop(t + 0.26);
+  const src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
+  const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+  const ng = audioCtx.createGain();
+  ng.gain.setValueAtTime(vol * 0.5, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+  src.connect(lp); lp.connect(ng); ng.connect(BGM.gain);
+  src.start(t); src.stop(t + 0.07);
+}
+function bgmShime(t, vol){
+  const src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
+  const bp = audioCtx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3400; bp.Q.value = 1.4;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+  src.connect(bp); bp.connect(g); g.connect(BGM.gain);
+  src.start(t); src.stop(t + 0.06);
+}
+function bgmPluck(t, freq, vol){
+  // 三味線寄りの撥弦：三角波＋倍音、速い減衰とわずかな音程の落ち
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(freq * 1.004, t);
+  o.frequency.exponentialRampToValueAtTime(freq, t + 0.03);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+  o.connect(g); g.connect(BGM.gain);
+  o.start(t); o.stop(t + 0.32);
+  const o2 = audioCtx.createOscillator(), g2 = audioCtx.createGain();
+  o2.type = 'square'; o2.frequency.value = freq * 2;
+  g2.gain.setValueAtTime(vol * 0.16, t);
+  g2.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+  o2.connect(g2); g2.connect(BGM.gain);
+  o2.start(t); o2.stop(t + 0.10);
+}
+function bgmBass(t, freq, vol){
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'triangle'; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+  o.connect(g); g.connect(BGM.gain);
+  o.start(t); o.stop(t + 0.36);
+}
+function bgmPad(t, dur){
+  for (const semi of [-12, -5]){   // D3 + A3
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'triangle'; o.frequency.value = bgmFreq(semi);
+    o.detune.value = semi === -12 ? -4 : 4;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.035, t + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(BGM.gain);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+}
+function bgmPlayStep(step, t){
+  const bar = Math.floor(step / 16), s16 = step % 16;
+  const battle = BGM.scene === 'battle';
+  const stepDur = 60 / BGM.bpm / 4;
+  // 太鼓
+  if (s16 === 0 || s16 === 8) bgmTaiko(t, battle ? 0.55 : 0.34);
+  if (battle && (s16 === 6 || s16 === 14)) bgmTaiko(t, 0.34);
+  if (battle && bar === 3 && (s16 === 12 || s16 === 15)) bgmTaiko(t, 0.42);   // 4小節目のフィル
+  // 締太鼓（バトル時のみ裏拍）
+  if (battle && s16 % 4 === 2) bgmShime(t, 0.075);
+  if (battle && bar === 3 && s16 >= 12) bgmShime(t, 0.06);
+  // ベース
+  const root = BGM_BASS_ROOTS[bar];
+  if (s16 === 0 || s16 === 8) bgmBass(t, bgmFreq(root - 24), 0.26);
+  if (s16 === 6 || s16 === 14) bgmBass(t, bgmFreq(root - 24 + 7), 0.18);
+  if (battle && (s16 === 3 || s16 === 11)) bgmBass(t, bgmFreq(root - 12), 0.10);
+  // パッド（calm時のみ小節頭）
+  if (!battle && s16 === 0) bgmPad(t, stepDur * 16);
+  // メロディ
+  const m = BGM_MELODY[step];
+  if (m !== null) bgmPluck(t, bgmFreq(m), battle ? 0.17 : 0.14);
+}
+
 /* --- 衝突演出のまとめ役：接触点で一式を発火する --- */
 /* 2つのコマの接点（中心同士の中点・実の胴まわりの高さ）。v58：接触エフェクトは足元でなく接点に出す */
 function contactPoint(){
@@ -1979,6 +2116,7 @@ function updateFX(dt){
 let screen = 'title';   // title | build | battle （結果はバトル画面の上に重ねる）
 function showScreen(name){
   screen = name;
+  setBgmScene(name === 'battle' ? 'battle' : 'calm');
   for (const id of ['title', 'build', 'battle', 'sim']){
     document.getElementById('screen-' + id).classList.toggle('active', id === name);
   }
