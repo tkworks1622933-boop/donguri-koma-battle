@@ -210,8 +210,11 @@
   .sound-btn.off{ color:#a08b6d; }
   .sound-btn.off .slash{ display:block; }
   .sound-btn.off .waves{ display:none; }
-  .sound-row{ display:flex; align-items:center; justify-content:space-between;
-    font-size:15px; font-weight:700; }
+  /* v88：メニューヘッダー（見出しを目立たせ、ミュートは右上端） */
+  .menu-head{ position:relative; min-height:52px; display:flex;
+    align-items:center; justify-content:center; }
+  .menu-head .sound-btn{ position:absolute; right:0; top:0; }
+  .menu-head .record-title{ font-size:22px; letter-spacing:.14em; }
   #howto-note{ display:none; margin:0; font-size:13px; text-align:center; color:#6e4520; }
   #howto-note.open{ display:block; }
   #build-title-btn{ position:absolute; top:calc(10px + env(safe-area-inset-top)); left:10px; z-index:5; }
@@ -370,7 +373,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v87</div>
+  <div id="version-label">v88</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -469,9 +472,9 @@
   <button id="menu-btn" aria-label="メニュー">≡</button>
   <div id="battle-menu">
     <div class="menu-card">
-      <button id="menu-resume" class="btn">再開</button>
-      <div class="sound-row"><span>音</span>
+      <div class="menu-head"><p class="record-title">メニュー</p>
         <button id="menu-sound" class="icon-btn sound-btn" aria-label="音のオン・オフ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9.5a3.6 3.6 0 0 1 0 5"/><path d="M18.4 7a7 7 0 0 1 0 10"/></g><line class="slash" x1="4" y1="20" x2="20" y2="4" stroke="#c0451f" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+      <button id="menu-resume" class="btn">再開</button>
       <button id="menu-build" class="btn sub">組み立てにもどる</button>
       <button id="menu-title" class="btn sub">タイトルにもどる</button>
     </div>
@@ -481,11 +484,10 @@
 <!-- レコード（v61） -->
 <div id="record-modal">
   <div class="menu-card">
-    <p class="record-title">メニュー</p>
+    <div class="menu-head"><p class="record-title">メニュー</p>
+      <button id="title-sound" class="icon-btn sound-btn" aria-label="音のオン・オフ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9.5a3.6 3.6 0 0 1 0 5"/><path d="M18.4 7a7 7 0 0 1 0 10"/></g><line class="slash" x1="4" y1="20" x2="20" y2="4" stroke="#c0451f" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
     <p class="record-line">連戦ベスト：<span id="record-gauntlet">0</span>連勝</p>
     <p class="record-line">サドンデスベスト：<span id="record-sudden">0</span>体撃破</p>
-    <div class="sound-row"><span>音</span>
-      <button id="title-sound" class="icon-btn sound-btn" aria-label="音のオン・オフ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9.5a3.6 3.6 0 0 1 0 5"/><path d="M18.4 7a7 7 0 0 1 0 10"/></g><line class="slash" x1="4" y1="20" x2="20" y2="4" stroke="#c0451f" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
     <button id="howto-btn" class="btn sub">使い方</button>
     <p id="howto-note">準備中</p>
     <button id="record-close" class="btn sub">閉じる</button>
