@@ -238,6 +238,8 @@
   .howto-sec h3{ margin:2px 0 4px; font-size:16px; font-weight:900; color:#a03414; }
   .howto-sec p{ margin:0; font-size:14px; line-height:1.65; }
   .howto-div{ border:none; border-top:2px dashed rgba(110,69,32,.35); margin:2px 0; }
+  .howto-fig{ display:block; width:100%; height:104px; margin:2px 0 6px;
+    background:rgba(255,253,246,.7); border:2px solid rgba(110,69,32,.25); border-radius:12px; }
   #build-title-btn{ position:absolute; top:calc(10px + env(safe-area-inset-top)); left:10px; z-index:5; }
   #screen-sim{ align-items:center; justify-content:flex-start; overflow-y:auto; padding:20px 12px; background:rgba(243,229,200,.94); }
   #sim-card{
@@ -394,7 +396,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v90</div>
+  <div id="version-label">v91</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -520,11 +522,35 @@
     <div class="menu-head"><p class="record-title">遊び方</p></div>
     <div class="howto-sec">
       <h3>シュート</h3>
+      <svg class="howto-fig" viewBox="0 0 280 104" role="img" aria-label="縮む輪が目標の輪と重なった瞬間にタップ">
+      <circle cx="104" cy="52" r="40" fill="none" stroke="#2e4a7a" stroke-width="4"/>
+      <circle cx="104" cy="52" r="24" fill="none" stroke="#c0451f" stroke-width="4"/>
+      <circle cx="104" cy="52" r="4" fill="#5e3b1b"/>
+      <g stroke="#2e4a7a" stroke-width="3" stroke-linecap="round" fill="none">
+        <path d="M104 2v8M99 6l5 5 5-5"/>
+        <path d="M104 102v-8M99 98l5-5 5 5"/>
+        <path d="M54 52h8M58 47l5 5-5 5"/>
+        <path d="M154 52h-8M150 47l-5 5 5 5"/>
+      </g>
+      <text x="196" y="46" font-size="17" font-weight="900" fill="#a03414" text-anchor="middle">重なったら</text>
+      <text x="196" y="70" font-size="19" font-weight="900" fill="#a03414" text-anchor="middle">タップ！</text>
+    </svg>
       <p>「開始」を押すと輪が縮んでくるよ。目標の輪と重なった瞬間にタップ！近いほど強く回って、ぴったり（Just!!）だと最大パワー＋HPアップ。</p>
     </div>
     <hr class="howto-div">
     <div class="howto-sec">
       <h3>対戦中</h3>
+      <svg class="howto-fig" viewBox="0 0 280 104" role="img" aria-label="ぶつかる瞬間にタップ">
+      <g stroke="#cc6a1e" stroke-width="4" stroke-linecap="round" fill="none">
+        <path d="M22 52h34M48 44l9 8-9 8"/>
+        <path d="M258 52h-34M232 44l-9 8 9 8"/>
+      </g>
+      <g transform="translate(88,30)"><path d="M-24 0 A24 15 0 0 1 24 0 Z" fill="#2e4a7a"/><path d="M-21 1 L21 1 L7 27 L-7 27 Z" fill="#d9b57c"/><line x1="0" y1="27" x2="0" y2="40" stroke="#5e3b1b" stroke-width="4" stroke-linecap="round"/></g>
+      <g transform="translate(192,30)"><path d="M-24 0 A24 15 0 0 1 24 0 Z" fill="#c0451f"/><path d="M-21 1 L21 1 L7 27 L-7 27 Z" fill="#d9b57c"/><line x1="0" y1="27" x2="0" y2="40" stroke="#5e3b1b" stroke-width="4" stroke-linecap="round"/></g>
+      <circle cx="140" cy="52" r="17" fill="none" stroke="#c0451f" stroke-width="3" stroke-dasharray="5 4"/>
+      <path d="M140 30l4 13 13-5-9 10 12 6-14 1 5 13-11-8-11 8 5-13-14-1 12-6-9-10 13 5z" fill="#e8a33d" stroke="#a03414" stroke-width="1.6"/>
+      <text x="140" y="98" font-size="15" font-weight="900" fill="#a03414" text-anchor="middle">ぶつかる瞬間にタップ！</text>
+    </svg>
       <p>BPがたまったら「ブースト」で相手に突進。ぶつかる瞬間にタップするとジャスト判定で、成功すると大ダメージ＋大きく吹き飛ばせるよ。外すと反動が大きいから、タイミングが勝負！</p>
     </div>
     <button id="howto-close" class="btn sub">閉じる</button>
