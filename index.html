@@ -355,7 +355,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v85</div>
+  <div id="version-label">v86</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -4688,19 +4688,17 @@ function updateResultCard(win){
   if (demoMode || !modeActive) return;
   if (gameMode === 'gauntlet'){
     if (win){
-      resultSub.textContent = `${modeWins}連勝中！` + (modeWins > modeRunBest0 ? '（ベスト更新！）' : '');
+      // v86：連戦の合間の「○連勝中！」表示は廃止（大樹の指示）
       rematchBtn.textContent = '次の試合へ';
       rebuildBtn.textContent = '終わる';
     } else {
       const streak = modeStage - 1;
-      resultSub.textContent = streak > 0
-        ? `${streak}連勝で終了` + (streak > modeRunBest0 ? '（ベスト更新！）' : '')
-        : '初戦敗退…';
+      resultSub.textContent = `レコード：${bestGauntlet}連勝` + (streak > modeRunBest0 ? '（ベスト更新！）' : '');
       rematchBtn.textContent = 'もう一度';
     }
   } else if (gameMode === 'sudden'){
     // サドンデスで結果カードが出るのは敗北時のみ
-    resultSub.textContent = `${modeWins}体撃破` + (modeWins > modeRunBest0 ? '（ベスト更新！）' : '');
+    resultSub.textContent = `レコード：${bestSudden}体撃破` + (modeWins > modeRunBest0 ? '（ベスト更新！）' : '');
     rematchBtn.textContent = 'もう一度';
   }
 }
