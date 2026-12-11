@@ -355,7 +355,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v84</div>
+  <div id="version-label">v85</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -1850,8 +1850,8 @@ function playHit(strength, just){
   // 芯の打撃音：サイン波が低く落ちる
   const osc = audioCtx.createOscillator(), og = audioCtx.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(just ? 300 : 190, t);
-  osc.frequency.exponentialRampToValueAtTime(55, t + 0.1);
+  osc.frequency.setValueAtTime(just ? 150 : 95, t);   // v85：SE全体を1オクターブ下げ（軽さ対策）
+  osc.frequency.exponentialRampToValueAtTime(40, t + 0.1);
   og.gain.setValueAtTime(vol, t);
   og.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
   osc.connect(og); og.connect(masterGain);
@@ -1859,7 +1859,7 @@ function playHit(strength, just){
   // 金属的なアタック：バンドパスを通したノイズバースト
   const src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
   const bp = audioCtx.createBiquadFilter();
-  bp.type = 'bandpass'; bp.frequency.value = just ? 2800 : 1700; bp.Q.value = 0.7;
+  bp.type = 'bandpass'; bp.frequency.value = just ? 1400 : 850; bp.Q.value = 0.7;
   const ng = audioCtx.createGain();
   ng.gain.setValueAtTime(vol * 0.8, t);
   ng.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
@@ -1869,8 +1869,8 @@ function playHit(strength, just){
     // ジャスト時は明るい上音を重ねる
     const o2 = audioCtx.createOscillator(), g2 = audioCtx.createGain();
     o2.type = 'triangle';
-    o2.frequency.setValueAtTime(740, t);
-    o2.frequency.exponentialRampToValueAtTime(1180, t + 0.08);
+    o2.frequency.setValueAtTime(370, t);
+    o2.frequency.exponentialRampToValueAtTime(590, t + 0.08);
     g2.gain.setValueAtTime(vol * 0.35, t);
     g2.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
     o2.connect(g2); g2.connect(masterGain);
@@ -1879,8 +1879,10 @@ function playHit(strength, just){
 }
 
 /* --- v82：SE各種（トーン／ノイズの組み合わせ） --- */
+const SE_PITCH = 0.5;   // v85：SE全体を1オクターブ下げる係数（大樹の実機FB：音が軽い）
 function tone(f0, f1, dur, { type = 'triangle', vol = 0.2, delay = 0 } = {}){
   if (!audioCtx || audioCtx.state !== 'running') return;
+  f0 *= SE_PITCH; if (f1) f1 *= SE_PITCH;
   const t = audioCtx.currentTime + delay;
   const o = audioCtx.createOscillator(), g = audioCtx.createGain();
   o.type = type;
@@ -1893,6 +1895,7 @@ function tone(f0, f1, dur, { type = 'triangle', vol = 0.2, delay = 0 } = {}){
 }
 function noiseSweep(f0, f1, dur, { vol = 0.2, delay = 0, q = 1.2 } = {}){
   if (!audioCtx || audioCtx.state !== 'running') return;
+  f0 *= SE_PITCH; f1 *= SE_PITCH;
   const t = audioCtx.currentTime + delay;
   const src = audioCtx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
   const bp = audioCtx.createBiquadFilter();
@@ -1929,7 +1932,7 @@ function startLaunchTone(){
   if (!audioCtx || audioCtx.state !== 'running') return;
   stopLaunchTone();
   const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  o.type = 'sine'; o.frequency.value = 280;
+  o.type = 'sine'; o.frequency.value = 140;
   g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
   g.gain.exponentialRampToValueAtTime(0.045, audioCtx.currentTime + 0.08);
   o.connect(g); g.connect(masterGain);
@@ -1939,7 +1942,7 @@ function startLaunchTone(){
 function updateLaunchTone(){
   if (!launchTone || !audioCtx) return;
   const k = Math.max(0, Math.min(1, (3.4 - launchRingScale) / 2.4));   // scale3.4→1で0→1
-  launchTone.o.frequency.setTargetAtTime(280 + k * 640, audioCtx.currentTime, 0.02);
+  launchTone.o.frequency.setTargetAtTime(140 + k * 320, audioCtx.currentTime, 0.02);
 }
 function stopLaunchTone(){
   if (!launchTone || !audioCtx) { launchTone = null; return; }
