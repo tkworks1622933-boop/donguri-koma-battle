@@ -408,7 +408,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v97</div>
+  <div id="version-label">v98</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -4323,8 +4323,9 @@ function updateBoostGaugeUI(){
   if (!show) return;
   updateBoostRowUI(boostP, boostRow, boostGaugeWrap, boostGaugeFill);
   updateBoostRowUI(boostC, boostRowC, boostGaugeWrapC, boostGaugeFillC);
-  // 回復中・クールタイム中はボタンを無効表示にする（発動中は赤表示を優先して無効化しない）
-  launchBtn.disabled = !boostP.canUse && !boostDmgActive();
+  // 回復中・クールタイム中はボタンを無効表示にする（発動中は赤表示を優先して無効化しない）。
+  // v98：無効化は対戦中のみ。開始前（スタート／タップ）はBP0でも押せるようにする
+  launchBtn.disabled = phase === 'fight' && !boostP.canUse && !boostDmgActive();
 }
 
 /* --- タイミング円の表示更新 --- */
