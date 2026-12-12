@@ -408,7 +408,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v100</div>
+  <div id="version-label">v101</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -4087,7 +4087,15 @@ launchBtn.addEventListener('pointerdown', e => {
   }
 });
 /* 両コマを同時に発射してバトルを開始する（通常モード・デモ対戦で共用） */
+/* v101：プレイ回数の計測（GoatCounterイベント、デモ対戦は除く） */
+function countPlay(){
+  try{
+    if (window.goatcounter && goatcounter.count && !demoMode)
+      goatcounter.count({ path: 'play-' + gameMode, event: true });
+  }catch(e){}
+}
 function launchBoth(pPower, cPower, pBpFrac = null){
+  countPlay();
   // v94：初期BP（プレイヤーはシュートのグレード、CPU／デモはパワー換算）
   addBp(boostP, pBpFrac !== null ? pBpFrac : cpuShootBp(pPower));
   addBp(boostC, cpuShootBp(cPower));
@@ -5134,5 +5142,8 @@ function animate(){
 }
 animate();
 </script>
+<!-- アクセス計測（v101：GoatCounter、Cookieなし） -->
+<script data-goatcounter="https://tkdw.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
