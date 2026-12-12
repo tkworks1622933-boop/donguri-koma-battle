@@ -234,10 +234,10 @@
   .menu-head .record-title{ font-size:22px; letter-spacing:.14em; color:#fff8ec;
     text-shadow:0 2px 3px rgba(0,0,0,.45); }
   /* v90：遊び方ウインドウ（上＝シュート／下＝対戦中） */
-  #howto-modal{ position:fixed; inset:0; z-index:21; display:none;
+  #howto-modal, #credits-modal{ position:fixed; inset:0; z-index:21; display:none;
     align-items:center; justify-content:center; background:rgba(46,32,16,.45); }
-  #howto-modal.open{ display:flex; }
-  #howto-modal .menu-card{
+  #howto-modal.open, #credits-modal.open{ display:flex; }
+  #howto-modal .menu-card, #credits-modal .menu-card{
     width:min(320px, 86vw); display:flex; flex-direction:column; gap:10px;
     border:3px solid transparent; border-radius:16px; padding:18px;
     background:linear-gradient(rgba(255,250,238,.92),rgba(255,250,238,.92)) padding-box,
@@ -246,7 +246,7 @@
     background-size:auto, cover, 256px 256px, 256px 256px, auto;
     box-shadow:0 10px 30px rgba(46,32,16,.4);
   }
-  #howto-modal .menu-card .btn{ width:100%; }
+  #howto-modal .menu-card .btn, #credits-modal .menu-card .btn{ width:100%; }
   .howto-sec h3{ margin:2px 0 4px; font-size:16px; font-weight:900; color:#a03414; }
   .howto-sec p{ margin:0; font-size:14px; line-height:1.65; }
   .howto-div{ border:none; border-top:2px dashed rgba(110,69,32,.35); margin:2px 0; }
@@ -408,7 +408,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v99</div>
+  <div id="version-label">v100</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -524,6 +524,7 @@
     <p class="record-line">連戦ベスト：<span id="record-gauntlet">0</span>連勝</p>
     <p class="record-line">サドンデスベスト：<span id="record-sudden">0</span>体撃破</p>
     <button id="howto-btn" class="btn sub">遊び方</button>
+    <button id="credits-btn" class="btn sub">クレジット</button>
     <button id="record-close" class="btn sub">閉じる</button>
   </div>
 </div>
@@ -566,6 +567,25 @@
       <p>ブーストで突進！ぶつかる瞬間にタップ！<br>タイミングよく決めれば大ダメージ！</p>
     </div>
     <button id="howto-close" class="btn sub">閉じる</button>
+  </div>
+</div>
+
+<!-- クレジット（v100） -->
+<div id="credits-modal">
+  <div class="menu-card">
+    <div class="menu-head"><p class="record-title">クレジット</p></div>
+    <div class="howto-sec">
+      <p style="text-align:center; line-height:2">
+        どんぐりコマバトル<br>
+        制作：TKD（<a href="https://x.com/tkdw_35" target="_blank" rel="noopener">@tkdw_35</a>）<br>
+        開発・イラスト：AI制作<br>
+        サウンド：WebAudioシンセサイザー<br>
+        3D：Three.js<br>
+        感想・不具合報告はXまで<br>
+        © 2026 TKD
+      </p>
+    </div>
+    <button id="credits-close" class="btn sub">閉じる</button>
   </div>
 </div>
 
@@ -4437,6 +4457,10 @@ document.getElementById('howto-btn').addEventListener('click', () =>
   document.getElementById('howto-modal').classList.add('open'));
 document.getElementById('howto-close').addEventListener('click', () =>
   document.getElementById('howto-modal').classList.remove('open'));
+document.getElementById('credits-btn').addEventListener('click', () =>
+  document.getElementById('credits-modal').classList.add('open'));
+document.getElementById('credits-close').addEventListener('click', () =>
+  document.getElementById('credits-modal').classList.remove('open'));
 setSoundOn(soundOn);   // 保存済みのON/OFFをボタン表示に反映
 /* v84：画面のどこをタップしても音声を解錠してBGMを開始する
    （ボタン経由でしか ensureAudio が呼ばれず、タイトルで無音のままになるのを防ぐ） */
