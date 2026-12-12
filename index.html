@@ -408,7 +408,7 @@
 
 <!-- タイトル -->
 <div id="screen-title" class="screen active">
-  <div id="version-label">v98</div>
+  <div id="version-label">v99</div>
   <div id="title-hero">
     <img src="title-theme.png" alt="">
     <svg class="title-logo" role="img" aria-label="どんぐりコマバトル" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800">
@@ -4840,7 +4840,11 @@ function updateResultCard(win){
    開始時と同じダッシュで入ってきて、そのまま対戦が再開する。
    プレイヤーのHP・ブーストゲージ・バトル内時計は持ち越す（リセットしない） */
 let suddenTrans = null;   // { t, mats, healed }
-const SUDDEN_HEAL_RATE = 0.5;   // 回復量（最大HPに対する割合。当面の値で、後で調整する）
+/* v99：回復量を見直し（大樹の指示）。通常は現在HPの50%回復、
+   5体撃破ごとは最大HPの50%回復（節目のご褒美） */
+const SUDDEN_HEAL_RATE = 0.5;        // 通常回復（現在HPに対する割合）
+const SUDDEN_HEAL_BIG_RATE = 0.5;    // 5体ごとの回復（最大HPに対する割合）
+const SUDDEN_HEAL_BIG_EVERY = 5;     // 大回復の間隔（体）
 
 function beginSuddenTransition(){
   const L = finishSeq.loser;
@@ -4887,8 +4891,11 @@ function updateSuddenTransition(dt){
     const L = finishSeq.loser;
     battleScene.remove(L.mesh);
     disposeTop(L.mesh);
-    // 回復演出：最大HPの50%回復（v65）。瀕死のまま勝った場合はここで瀕死も解ける
-    P.spin = Math.min(P.stats.maxSpin, P.spin + P.stats.maxSpin * SUDDEN_HEAL_RATE);
+    // 回復演出（v99）：通常は現在HPの50%、5体撃破ごとは最大HPの50%。瀕死のまま勝った場合はここで瀕死も解ける
+    const bigHeal = modeWins % SUDDEN_HEAL_BIG_EVERY === 0;
+    const healAmt = bigHeal ? P.stats.maxSpin * SUDDEN_HEAL_BIG_RATE
+                            : P.spin * SUDDEN_HEAL_RATE;
+    P.spin = Math.min(P.stats.maxSpin, P.spin + healAmt);
     if (P.spin > 0) P.dying = false;
     // v66：回復の見た目は「緑の光の筒」がメイン（コマを包んでフェードアウト）。リングは併用
     playHeal();
